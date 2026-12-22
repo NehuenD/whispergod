@@ -886,6 +886,8 @@ function eraseLocalData(): { erased: boolean } {
   // The settings go back to their defaults.
   settings = sanitizeSettings(structuredClone(DEFAULT_SETTINGS));
   saveSettings(store, settings);
+  applyLoginItemSettings();
+  void applyInputBindings();
   broadcastSettings(settings);
   // The starter styles come back with the settings.
   try {

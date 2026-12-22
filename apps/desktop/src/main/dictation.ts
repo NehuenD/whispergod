@@ -74,7 +74,7 @@ export interface DictationDeps {
    * Insert the transcript. `app` is the app that was focused when the
    * dictation started, so the caller can scope an undo to it.
    */
-  paste: (text: string, app?: string | null) => Promise<PasteOutcome>;
+  paste: (text: string, app?: string | null, pasteId?: string) => Promise<PasteOutcome>;
   readSelection: () => Promise<string>;
   /**
    * Copy text to the system clipboard without inserting it. Used to rescue a
@@ -101,6 +101,7 @@ export interface DictationDeps {
     app: string | null;
     url: string | null;
   }) => void;
+  flushObservation?: () => Promise<void> | undefined;
   /**
    * Mute/unmute other apps' audio for the duration of a dictation (best-effort,
    * fire-and-forget). Restored on every terminal outcome.
@@ -232,6 +233,7 @@ export class DictationController {
   private asrAbort: AbortController | null = null;
   /** Speculative chunk-level transcription + cleanup overlap state for the active session. */
   private streamState: StreamOverlapState | null = null;
+  private observationBeforeAsr: Promise<void> | undefined;
   /** Recognition-bias prompt reused while the dictionary/contacts caches hold. */
   private promptCache: {
     dictionary: readonly DictionaryEntry[];
@@ -365,6 +367,9 @@ export class DictationController {
     this.stoppedAt = null;
     this.resetStreamState(true);
     this.activeSession = this.deps.state.start();
+    this.observationBeforeAsr = this.deps.flushObservation?.()?.catch((err: unknown) => {
+      this.deps.log.debug('could not finalize previous dictation observation', { message: (err as Error).message });
+    });
     this.capturePending = true;
     // The mic is not up yet: the bar shows "Starting…" until the capture
     // command has been sent to the recorder.
@@ -696,16 +701,17 @@ export class DictationController {
     settings: Settings,
     asr: AsrProvider,
   ): Promise<SpeculativeSegmentResult | null> {
-    const prompt = this.recognitionPrompt();
-    const request: TranscribeOptions = {
-      language: normalizeLanguage(settings.asr.language) || undefined,
-      prompt: prompt || undefined,
-      signal: state.abort.signal,
-      timeoutMs: DictationController.ASR_TIMEOUT_MS,
-    };
-
     let transcript: Transcript;
     try {
+      if (this.observationBeforeAsr) await this.observationBeforeAsr;
+      if (state.abort.signal.aborted || state.session !== this.activeSession) return null;
+      const prompt = this.recognitionPrompt();
+      const request: TranscribeOptions = {
+        language: normalizeLanguage(settings.asr.language) || undefined,
+        prompt: prompt || undefined,
+        signal: state.abort.signal,
+        timeoutMs: DictationController.ASR_TIMEOUT_MS,
+      };
       const useChunks = segChunks.length > 1 && asr.transcribeChunks != null;
       transcript = useChunks
         ? await asr.transcribeChunks!(segChunks, sampleRate, request)
@@ -897,6 +903,8 @@ export class DictationController {
         return;
       }
 
+      if (this.observationBeforeAsr) await this.observationBeforeAsr;
+      if (session !== this.activeSession) return;
       const asr = this.deps.getAsr();
       const speechDurationMs = Math.round((sampleCount / sampleRate) * 1000);
       const prompt = this.recognitionPrompt();
@@ -1185,12 +1193,13 @@ export class DictationController {
   }): Promise<void> {
     if (p.session !== this.activeSession) return;
 
+    const pasteId = newId();
     let pasteResult: PasteOutcome | undefined;
     let insertError: string | null = null;
     let copiedToClipboard = false;
     const pasteStartedAt = Date.now();
     try {
-      pasteResult = await this.deps.paste(p.finalText, p.focusInfo.appName || null);
+      pasteResult = await this.deps.paste(p.finalText, p.focusInfo.appName || null, pasteId);
       if (pasteResult.missed && !pasteResult.copied) {
         insertError = 'The transcript did not land in a text field, and the clipboard fallback is off.';
       } else if (pasteResult.copied) {
@@ -1227,6 +1236,15 @@ export class DictationController {
       p.language,
       p.detectedLanguage,
     );
+    if (!insertError && !pasteResult?.missed) {
+      this.deps.observe?.({
+        pasteId,
+        historyId,
+        expectedText: p.finalText,
+        app: p.focusInfo.appName || null,
+        url: p.focusInfo.url,
+      });
+    }
     this.finish(
       p.outcome,
       p.rawText,
@@ -1242,15 +1260,7 @@ export class DictationController {
     );
     if (insertError) {
       this.deps.log.warn('dictation was not inserted', { message: insertError });
-      return;
     }
-    this.deps.observe?.({
-      pasteId: newId(),
-      historyId,
-      expectedText: p.finalText,
-      app: p.focusInfo.appName || null,
-      url: p.focusInfo.url,
-    });
   }
 
   /**

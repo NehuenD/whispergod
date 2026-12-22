@@ -70,6 +70,8 @@ export interface PasteRequest {
    * to the app the user was typing in before the text is inserted.
    */
   ownerPid?: number;
+  /** Capture a verified paste baseline for the observation with this ID. */
+  pasteId?: string;
 }
 
 export interface PasteResult {
@@ -172,6 +174,8 @@ export interface HelperClient {
   startEditObservation(req: EditObservationRequest): Promise<void>;
   /** Stop the active observation, if any. */
   stopEditObservation(): Promise<void>;
+  /** Take a final snapshot and emit the active observation before acknowledging. */
+  flushEditObservation(): Promise<void>;
   setHotkeys(bindings: HotkeyBinding[]): Promise<void>;
   /** Mute other apps' audio for the duration of a dictation. */
   suppressSystemAudio(req?: SystemAudioSuppressRequest): Promise<void>;
@@ -193,6 +197,7 @@ export const HELPER_METHODS = {
   pasteText: 'pasteText',
   startEditObservation: 'startEditObservation',
   stopEditObservation: 'stopEditObservation',
+  flushEditObservation: 'flushEditObservation',
   setHotkeys: 'setHotkeys',
   suppressSystemAudio: 'suppressSystemAudio',
   restoreSystemAudio: 'restoreSystemAudio',
@@ -212,7 +217,7 @@ export type HelperMethod = (typeof HELPER_METHODS)[keyof typeof HELPER_METHODS];
  * helper/app skew detectable instead of undefined. Bump it whenever a method
  * is added, removed or changes shape.
  */
-export const HELPER_PROTOCOL_VERSION = 2;
+export const HELPER_PROTOCOL_VERSION = 3;
 
 /** Default dev path for the helper exe, relative to the app's out/main dir. */
 export const HELPER_DEV_RELATIVE_PATH = 'helper/bin/Debug/net10.0-windows/WhisperGodHelper.exe';

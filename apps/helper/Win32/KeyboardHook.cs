@@ -142,8 +142,6 @@ internal sealed class KeyboardHook
                     {
                         _downKeys.Add(vk);
                         System.Threading.Interlocked.Increment(ref _keystrokes);
-                        int ctrlBit = _modifiers.Contains(0x11) ? 0x10000 : 0;
-                        System.Threading.Volatile.Write(ref _lastKeyPacked, vk | ctrlBit);
                     }
                 }
                 else
@@ -189,6 +187,11 @@ internal sealed class KeyboardHook
                             }
                         }
                         swallow = _suppressedKeys.Contains(vk);
+                        if (!swallow)
+                        {
+                            int ctrlBit = _modifiers.Contains(0x11) ? 0x10000 : 0;
+                            System.Threading.Volatile.Write(ref _lastKeyPacked, vk | ctrlBit);
+                        }
                     }
                     else
                     {

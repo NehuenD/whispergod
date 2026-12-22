@@ -12,6 +12,7 @@ import {
   parseScratchpadDoc,
   serializeScratchpadDoc,
   splitScratchpadImages,
+  type DecisionResult,
   type Settings,
 } from '@whispergod/core';
 import { Db } from '../src/main/db.js';
@@ -521,6 +522,7 @@ test('ObservationCoordinator learns with Option A scoping, bumps existing terms,
       pasteText: async () => ({ ok: true, strategy: 'clipboard', verified: true, missed: false }),
       startEditObservation: async () => {},
       stopEditObservation: async () => {},
+      flushEditObservation: async () => {},
       setHotkeys: async () => {},
       suppressSystemAudio: async () => {},
       restoreSystemAudio: async () => {},
@@ -914,6 +916,116 @@ test('DictationController fast-path bypasses neural tagger for clean text and ru
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const speculative of [false, true]) {
+  test(`DictationController learns the previous correction before ${speculative ? 'speculative' : 'final'} ASR`, async () => {
+    const db = new Db(':memory:');
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    settings.asr.language = 'en';
+    settings.formatting.enabled = speculative;
+    settings.formatting.mode = 'local';
+    settings.decisions.enabled = true;
+    const before = 'Today I watched Pydpy again.';
+    const after = 'Today I watched PewDiePie again.';
+    const prompts: Array<string | undefined> = [];
+    const pasted: Array<{ text: string; pasteId?: string }> = [];
+    let resolveDecision!: (result: DecisionResult) => void;
+    const decision = new Promise<DecisionResult>((resolve) => { resolveDecision = resolve; });
+    let editedListener: ((event: UpdateEditedTextEvent) => void) | undefined;
+    let observedId: string | undefined;
+    let flushes = 0;
+    const coord = new ObservationCoordinator({
+      db,
+      getSettings: () => settings,
+      getProvider: () => ({ id: 'test', model: 'test', endpoint: '', decide: () => decision }),
+      audit: () => {},
+      log: createLogger('test-flush', 'error'),
+      helper: {
+        isAvailable: () => true,
+        onEditedText(cb) {
+          editedListener = cb;
+          return () => { editedListener = undefined; };
+        },
+        startEditObservation: async ({ pasteId }) => { observedId = pasteId; },
+        stopEditObservation: async () => {},
+        flushEditObservation: async () => {
+          flushes += 1;
+          if (flushes === 2) throw new Error('helper disconnected');
+          const event = {
+            pasteId: observedId!,
+            editedText: after,
+            editDistanceToDictated: 0.25,
+            keystrokeCount: 8,
+            endReason: 'next_dictation_started',
+            atMs: 200,
+          };
+          editedListener!(event);
+          editedListener!(event);
+        },
+      },
+    });
+    try {
+      const ctrl = new DictationController({
+        state: new DictationStateMachine(),
+        db,
+        getSettings: () => settings,
+        getAsr: () => ({
+          id: 'local-whisper-cpp',
+          model: 'test',
+          endpoint: 'http://127.0.0.1:1',
+          transcribe: async (_samples, _rate, options) => {
+            prompts.push(options?.prompt);
+            return { text: before, provider: 'test', model: 'test', durationMs: 1 };
+          },
+        }),
+        getLlm: () => { throw new Error('not an LLM format'); },
+        recorder: { start: () => {}, stop: () => {}, cancel: () => {} },
+        focus: async () => ({ appName: 'Editor', identifier: null, windowTitle: null, url: null }),
+        paste: async (text, _app, pasteId) => {
+          pasted.push({ text, pasteId });
+          return { missed: false, copied: false };
+        },
+        readSelection: async () => '',
+        checkQuota: () => ({ allowed: true }),
+        observe: (entry) => coord.observe(entry),
+        flushObservation: () => coord.flushBeforeDictation(),
+        emit: () => {},
+        log: createLogger('test-dictation-flush', 'error'),
+      });
+      const speech = new Float32Array(32000);
+      speech.fill(0.1, 0, 25000);
+      await ctrl.start();
+      await ctrl.stop();
+      await ctrl.onRecorderResult(speech, 16000, ctrl.session);
+      assert.equal(flushes, 0);
+      assert.equal(pasted[0]?.text, before);
+      assert.equal(pasted[0]?.pasteId, observedId);
+
+      await ctrl.start();
+      assert.equal(flushes, 1);
+      if (speculative) ctrl.onRecorderChunk(speech, 16000, ctrl.session);
+      await ctrl.stop();
+      const second = ctrl.onRecorderResult(speech, 16000, ctrl.session, speculative ? [speech] : undefined);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(prompts.length, 1, 'ASR must wait for the learn decision, not just the helper reply');
+      resolveDecision({ answers: { c0: { type: 'noul', probability: 1 } } });
+      await second;
+      assert.equal(prompts.length, 2);
+      assert.match(prompts[1] ?? '', /PewDiePie/);
+      assert.equal(pasted[1]?.text, after);
+      assert.equal(db.listDictionary().find((entry) => entry.phrase === 'PewDiePie')?.frequencyUsed, 1);
+
+      await ctrl.start();
+      await ctrl.stop();
+      await ctrl.onRecorderResult(speech, 16000, ctrl.session);
+      assert.equal(flushes, 2);
+      assert.equal(pasted[2]?.text, after, 'a flush failure must not block dictation');
+    } finally {
+      coord.dispose();
+      db.close();
+    }
+  });
+}
 
 test('DictationController overlaps focus capture with ASR and still enforces paste-time policy block', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-overlap-focus-'));

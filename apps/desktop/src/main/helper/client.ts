@@ -43,6 +43,7 @@ export class NativeHelperClient implements HelperClient {
   private child: ChildProcessWithoutNullStreams | null = null;
   private reader: ReturnType<typeof createInterface> | null = null;
   private readonly pending = new Map<number, Pending>();
+  private readonly cleanupWarms = new Map<string, Promise<void>>();
   private nextId = 1;
   private available = false;
   /** Why the helper is unavailable, when it is. */
@@ -371,8 +372,16 @@ export class NativeHelperClient implements HelperClient {
     };
   }
 
-  async warmCleanup(modelDir: string): Promise<void> {
-    await this.request('warmCleanup', { modelDir }, 15_000);
+  warmCleanup(modelDir: string): Promise<void> {
+    const pending = this.cleanupWarms.get(modelDir);
+    if (pending) return pending;
+    const warm = this.request('warmCleanup', { modelDir }, 15_000)
+      .then(() => undefined)
+      .finally(() => {
+        this.cleanupWarms.delete(modelDir);
+      });
+    this.cleanupWarms.set(modelDir, warm);
+    return warm;
   }
 
   async unloadCleanup(): Promise<void> {

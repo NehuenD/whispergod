@@ -17,12 +17,35 @@ import {
 import { Db } from '../src/main/db.js';
 import { DictationController } from '../src/main/dictation.js';
 import { ObservationCoordinator } from '../src/main/observe.js';
+import { NativeHelperClient } from '../src/main/helper/client.js';
 import { WavStreamWriter } from '../src/main/audio/wav-writer.js';
 import { startAgentBridge } from '../src/main/bridge.js';
 import type { IpcDeps } from '../src/main/ipc.js';
 import { CH } from '../src/shared/ipc.js';
 import type { HelperClient, UpdateEditedTextEvent } from '@whispergod/helper-protocol';
 import { AsrError } from '@whispergod/providers';
+
+test('native helper coalesces concurrent cleanup warms and allows another after failure', async () => {
+  const helper = new NativeHelperClient(null, createLogger('test'));
+  const client = helper as unknown as { request: (method: string, params: { modelDir: string }) => Promise<unknown> };
+  const pending = Promise.withResolvers<unknown>();
+  const modelDirs: string[] = [];
+  client.request = (method, { modelDir }) => {
+    assert.equal(method, 'warmCleanup');
+    modelDirs.push(modelDir);
+    return modelDirs.length === 1 ? pending.promise : Promise.resolve({ ok: true });
+  };
+
+  const first = helper.warmCleanup('model');
+  const second = helper.warmCleanup('model');
+  assert.equal(first, second);
+  await helper.warmCleanup('different-model');
+  assert.deepEqual(modelDirs, ['model', 'different-model']);
+  pending.reject(new Error('helper restarted'));
+  await assert.rejects(first, /helper restarted/);
+  await helper.warmCleanup('model');
+  assert.deepEqual(modelDirs, ['model', 'different-model', 'model']);
+});
 
 test('Db caches dictionary, contacts, and styles and invalidates on writes and wipe', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-db-cache-'));

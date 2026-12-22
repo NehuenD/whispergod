@@ -1543,8 +1543,22 @@ let lastLlmCompletionAt = 0;
 /** Skip the warmup when a real request completed this recently. */
 const WARM_SKIP_AFTER_USE_MS = 60_000;
 
+async function warmCleanupTagger(reason: string): Promise<void> {
+  if (!settings.formatting.enabled || settings.formatting.taggerEnabled === false) return;
+  if ((settings.formatting.mode ?? 'local') === 'llm') return;
+  if (!helper?.isAvailable() || !helper.warmCleanup) return;
+  const modelDir = modelManagerRef?.cleanupModelDir(DEFAULT_CLEANUP_MODEL_ID);
+  if (!modelDir) return;
+  try {
+    await helper.warmCleanup(modelDir);
+  } catch (err) {
+    log.debug('cleanup tagger warmup failed', { reason, message: (err as Error).message });
+  }
+}
+
 /** Load the ASR and LLM models concurrently; de-duplicated so bursts coalesce. */
 function warmProviders(reason: string): Promise<void> {
+  void warmCleanupTagger(reason);
   if (warmInFlight) return warmInFlight;
   const startedAt = Date.now();
   const llmUsedRecently = Date.now() - lastLlmCompletionAt < WARM_SKIP_AFTER_USE_MS;
@@ -1572,21 +1586,6 @@ function warmProviders(reason: string): Promise<void> {
         await getLlm().warm?.(formatWarmPrefix());
       } catch (err) {
         log.debug('llm warmup failed', { reason, message: (err as Error).message });
-      }
-    })(),
-    (async () => {
-      // Pre-load & JIT-warm the local ONNX cleanup tagger in parallel with ASR
-      // while the user speaks (or on boot/resume) so the first dictation never
-      // stalls on a cold ModernBERT load.
-      if (!settings.formatting.enabled || settings.formatting.taggerEnabled === false) return;
-      if ((settings.formatting.mode ?? 'local') === 'llm') return;
-      if (!helper?.isAvailable() || !helper.warmCleanup) return;
-      const modelDir = modelManagerRef?.cleanupModelDir(DEFAULT_CLEANUP_MODEL_ID);
-      if (!modelDir) return;
-      try {
-        await helper.warmCleanup(modelDir);
-      } catch (err) {
-        log.debug('cleanup tagger warmup failed', { reason, message: (err as Error).message });
       }
     })(),
   ])
@@ -3809,8 +3808,12 @@ async function bootstrap(): Promise<void> {
     }
     // Surface the accessibility/permission widget when the helper is unavailable.
     if (!quitting) {
-      if (status.available) hideA11y();
-      else showA11y(status.reason);
+      if (status.available) {
+        hideA11y();
+        void warmCleanupTagger('helper-ready');
+      } else {
+        showA11y(status.reason);
+      }
     }
     void applyInputBindings();
   });

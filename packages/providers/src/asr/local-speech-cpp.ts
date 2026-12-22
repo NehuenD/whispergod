@@ -101,8 +101,8 @@ export class LocalSpeechCppAsr implements AsrProvider {
 
   /** Start the server if it is not already running (idempotent). */
   async ensureRunning(): Promise<void> {
-    if (this.child && !this.child.killed) return;
     if (this.ready) return this.ready;
+    if (this.child && !this.child.killed) return;
     this.ready = this.start();
     try {
       await this.ready;

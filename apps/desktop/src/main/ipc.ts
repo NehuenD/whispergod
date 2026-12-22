@@ -23,6 +23,7 @@ import type { CalendarService } from './calendar.js';
 import type { DictationController } from './dictation.js';
 import { CH } from '../shared/ipc.js';
 import type {
+  AppCapabilities,
   ChatAnswer,
   ChatAskRequest,
   BridgeInfo,
@@ -529,9 +530,29 @@ export function registerIpc(deps: IpcDeps): void {
     // read, while the transcript view and the prompt only need the recent tail.
     return deps.db.listChatTurns(requireId(id, 'thread'), clampChatTurnLimit(limit));
   });
-  ipcMain.handle(CH.chatAsk, (_e, req: unknown) => {
+  ipcMain.handle(CH.chatAsk, async (e, req: unknown) => {
     if (!isPlainObject(req)) throw new Error('chat:ask expects an object');
-    return deps.chatAsk(req as unknown as ChatAskRequest);
+    const request = req as unknown as ChatAskRequest;
+    if (request.requestId === undefined) return deps.chatAsk(request);
+    const id = requireId(request.requestId, 'request');
+    const key = `${e.sender.id}:${id}`;
+    if (deps.chatRequests.has(key)) throw new Error('Chat request already in flight');
+    const abort = new AbortController();
+    deps.chatRequests.set(key, abort);
+    try {
+      return await deps.chatAsk(request, undefined, abort.signal);
+    } catch (err) {
+      abort.signal.throwIfAborted();
+      throw err;
+    } finally {
+      deps.chatRequests.delete(key);
+    }
+  });
+  ipcMain.handle(CH.chatCancel, (e, id: unknown) => {
+    const request = deps.chatRequests.get(`${e.sender.id}:${requireId(id, 'request')}`);
+    if (!request || request.signal.aborted) return false;
+    request.abort(new Error('The answer was cancelled.'));
+    return true;
   });
   ipcMain.handle(CH.chatDelete, (_e, id: unknown) => {
     return deps.db.deleteChatThread(requireId(id, 'thread'));
@@ -579,6 +600,7 @@ export function registerIpc(deps: IpcDeps): void {
     return deps.db.calendarPreread(uid);
   });
   ipcMain.handle(CH.dataExport, () => deps.exportData());
+  ipcMain.handle(CH.dataErase, () => deps.eraseLocalData());
   ipcMain.handle(CH.modelsList, () => deps.models.list());
   ipcMain.handle(CH.modelsDownload, (_e, id: unknown) => deps.models.download(requireId(id, 'model')));
   ipcMain.handle(CH.modelsCancel, (_e, id: unknown) => deps.models.cancel(requireId(id, 'model')));
@@ -614,6 +636,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(CH.automationsList, () => deps.db.listAutomations());
   ipcMain.handle(CH.automationsUpsert, (_e, automation: unknown) => deps.db.upsertAutomation(requireAutomation(automation)));
   ipcMain.handle(CH.automationsDelete, (_e, id: unknown) => deps.db.deleteAutomation(requireId(id, 'automation')));
+  ipcMain.handle(CH.automationsRun, (_e, id: unknown) => deps.runAutomation(requireId(id, 'automation')));
   ipcMain.handle(CH.automationsRuns, () => deps.db.listAutomationRuns());
   ipcMain.handle(CH.windowMinimize, (e) => BrowserWindow.fromWebContents(e.sender)?.minimize());
   ipcMain.handle(CH.windowMaximize, (e) => {
@@ -624,6 +647,11 @@ export function registerIpc(deps: IpcDeps): void {
   });
   ipcMain.handle(CH.windowClose, (e) => BrowserWindow.fromWebContents(e.sender)?.close());
   ipcMain.handle(CH.appVersion, () => app.getVersion());
+  ipcMain.handle(CH.appCapabilities, (): AppCapabilities => ({
+    platform: process.platform,
+    helperAvailable: deps.helperAvailable(),
+  }));
+  ipcMain.handle(CH.helperStatus, () => deps.helperStatus());
   ipcMain.handle(CH.contactsList, () => deps.db.listContacts());
   ipcMain.handle(CH.contactsUpsert, (_e, contact: unknown) => deps.db.upsertContact(requireContact(contact)));
   ipcMain.handle(CH.contactsDelete, (_e, id: unknown) => deps.db.deleteContact(requireId(id, 'contact')));
@@ -661,6 +689,12 @@ export function registerIpc(deps: IpcDeps): void {
   });
   ipcMain.handle(CH.dictationToggle, () => deps.controller.toggle('hotkey'));
   ipcMain.handle(CH.dictationCancel, () => deps.controller.cancel());
+  ipcMain.handle(CH.dictationLock, (_e, locked: unknown) => {
+    if (typeof locked !== 'boolean') throw new Error('dictation:lock expects a boolean');
+    if (locked) deps.controller.lock();
+    else if (deps.controller.isLocked) return deps.controller.stop();
+  });
+  ipcMain.handle(CH.dictationFinish, () => deps.controller.stop());
   ipcMain.handle(CH.hubOpen, (_e, target?: unknown) => {
     // A renderer can ask the hub to open a tab or a Settings section.
     if (typeof target === 'string' && target.trim() !== '') {

@@ -872,12 +872,14 @@ function auditExport(): { path: string; count: number } {
 function eraseLocalData(): { erased: boolean } {
   db.wipe();
   // The meeting recordings on disk.
+  let recordings: string[] = [];
   try {
-    for (const file of readdirSync(meetingsDirPath)) {
-      rmSync(join(meetingsDirPath, file), { force: true, recursive: true });
-    }
-  } catch {
-    /* no recordings */
+    recordings = readdirSync(meetingsDirPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  for (const file of recordings) {
+    rmSync(join(meetingsDirPath, file), { force: true, recursive: true });
   }
   // The settings go back to their defaults.
   settings = sanitizeSettings(structuredClone(DEFAULT_SETTINGS));
@@ -1223,9 +1225,8 @@ const chatAborts = new Map<string, AbortController>();
 /**
  * Chat answers currently in a model call.
  *
- * `chatAborts` is a cancel hand-off that nothing populates today (there is no
- * cancel channel), so it cannot answer "is a chat answer running?". This
- * counter does, and `unloadModels` refuses while it is non-zero.
+ * This also counts requests without a cancellation ID, so `unloadModels`
+ * must check it even when `chatAborts` is empty.
  */
 let chatAnswersInFlight = 0;
 /** The most turns loaded for a thread; the prompt only keeps a few (M8/R2). */
@@ -1342,10 +1343,7 @@ async function askChat(
   };
   let answerText: string;
   // Count the answer as in flight for the whole model call: the "unload models"
-  // action must not pull the weights out from under a streaming answer. (The
-  // `chatAborts` map is only a cancel hand-off and is not populated today — the
-  // IPC channel to cancel a chat answer does not exist yet — so this counter is
-  // what makes the guard real.)
+  // action must not pull the weights out from under an answer.
   chatAnswersInFlight += 1;
   try {
     if (llm.stream && onDelta) {
@@ -1378,6 +1376,7 @@ async function askChat(
   } finally {
     chatAnswersInFlight -= 1;
   }
+  signal?.throwIfAborted();
 
   // The retrieval hits are candidates, not sources: only the ones the answer
   // cites are attached to it, and the answer's markers are renumbered to match.
@@ -1642,8 +1641,6 @@ function stopKeepWarm(): void {
  */
 async function unloadModels(): Promise<{ ok: boolean; message?: string }> {
   stopKeepWarm();
-  // `chatAnswersInFlight` is the authoritative chat signal (see its declaration);
-  // `chatAborts` stays in the check for a future cancel channel that populates it.
   if (controller?.isBusy || meetings?.isBusy || chatAnswersInFlight > 0 || chatAborts.size > 0) {
     return {
       ok: false,

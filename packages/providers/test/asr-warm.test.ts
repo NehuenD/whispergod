@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Transcript } from '@whispergod/core';
+import { LocalSpeechCppAsr } from '../src/asr/local-speech-cpp.js';
 import { LocalWhisperCppAsr, WARM_TONE_MAX_IDLE_MS } from '../src/asr/local-whisper-cpp.js';
 
 /**
@@ -112,3 +113,31 @@ test('warm() does nothing when the local server is not configured', async () => 
   assert.equal(counts.ensure, 0);
   assert.equal(counts.clientCalls, 0);
 });
+
+for (const Asr of [LocalWhisperCppAsr, LocalSpeechCppAsr]) {
+  test(`${Asr.name} holds transcription until a concurrently started server is ready`, async () => {
+    const asr = new Asr({ binaryPath: 'server.exe', modelPath: 'model.bin', port: 8178, threads: 1 });
+    const state = asr as unknown as Pick<WarmState, 'child' | 'client'> & { start: () => Promise<void> };
+    let transcriptions = 0;
+    const ready = Promise.withResolvers<void>();
+    state.start = () => {
+      state.child = { killed: false };
+      return ready.promise;
+    };
+    state.client = {
+      async transcribe() {
+        transcriptions += 1;
+        return { text: 'text', provider: 'stub' };
+      },
+    };
+
+    const starting = asr.ensureRunning();
+    const transcription = asr.transcribe(new Float32Array(1600).fill(0.5), 16000);
+    await Promise.resolve();
+    assert.equal(transcriptions, 0, 'a spawned child is not necessarily listening');
+    ready.resolve();
+    await starting;
+    assert.equal((await transcription).text, 'text');
+    assert.equal(transcriptions, 1);
+  });
+}

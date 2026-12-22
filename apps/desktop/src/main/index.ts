@@ -397,7 +397,7 @@ function rememberPaste(app?: string | null): void {
  * `app` is the app that was focused when the dictation started; it is recorded
  * so an undo can be refused when the focus has since moved elsewhere.
  */
-async function insertText(text: string, app?: string | null): Promise<PasteOutcome> {
+async function insertText(text: string, app?: string | null, pasteId?: string): Promise<PasteOutcome> {
   if (helper?.isAvailable()) {
     // The helper owns insertion. Do NOT fall back to a second paste path: the
     // helper may have already inserted, and pasting again would duplicate text.
@@ -408,6 +408,7 @@ async function insertText(text: string, app?: string | null): Promise<PasteOutco
       // When enabled, the helper keeps the transcript on the clipboard if it
       // verifies the paste did not land in a text field, so it can be pasted.
       keepClipboardOnMiss: settings.clipboardFallback,
+      pasteId: settings.decisions.observe ? pasteId : undefined,
       // Our own windows must never hold the focus while the text is inserted:
       // the helper hands the focus back to the app the user was in.
       ownerPid: process.pid,
@@ -3506,7 +3507,7 @@ async function bootstrap(): Promise<void> {
     // Dictation never uses textBoxContents/selection; skip the UIA COM call on
     // the dictation hot path (Screen Lens still uses full captureFocus).
     focus: () => captureFocus({ includeTextBox: false }),
-    paste: (text, app) => insertText(text, app),
+    paste: insertText,
     // Rescue a transcript whose insertion failed, so a dictation is never lost.
     copyToClipboard: (text) => {
       clipboard.writeText(text);
@@ -3531,6 +3532,7 @@ async function bootstrap(): Promise<void> {
       void warmProviders('dictation');
     },
     observe: (paste) => observation?.observe(paste),
+    flushObservation: () => observation?.flushBeforeDictation(),
     setSystemAudioSuppressed: (suppressed, opts) => {
       if (!helper?.isAvailable()) return;
       const pending = suppressed

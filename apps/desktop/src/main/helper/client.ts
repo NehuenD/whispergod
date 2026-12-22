@@ -313,6 +313,7 @@ export class NativeHelperClient implements HelperClient {
         restoreClipboard: req.restoreClipboard ?? true,
         keepClipboardOnMiss: req.keepClipboardOnMiss ?? false,
         ownerPid: req.ownerPid ?? 0,
+        pasteId: req.pasteId,
       },
       8000,
     );
@@ -335,6 +336,10 @@ export class NativeHelperClient implements HelperClient {
 
   async stopEditObservation(): Promise<void> {
     await this.request('stopEditObservation', {});
+  }
+
+  async flushEditObservation(): Promise<void> {
+    await this.request('flushEditObservation', {});
   }
 
   async setHotkeys(bindings: HotkeyBinding[]): Promise<void> {

@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using WhisperGod.Helper.Models;
 
 namespace WhisperGod.Helper.Services;
@@ -9,12 +10,10 @@ namespace WhisperGod.Helper.Services;
 /// </summary>
 internal sealed class UiaService
 {
-    /// <summary>
-    /// Maximum number of characters read from a control's text. Matches
-    /// <see cref="EditObservationService"/> so long fields do not prematurely
-    /// truncate before observation anchoring can run.
-    /// </summary>
     private const int MaxTextRead = 20000;
+    // Paste verification and observation can search a longer field without
+    // fetching an unbounded UIA document or exposing it as desktop context.
+    private const int MaxObservationRead = 128_000;
     private const int MaxSelectionRead = 20000;
 
     /// <summary>
@@ -23,12 +22,17 @@ internal sealed class UiaService
     /// that stays the same while the focus stays on the same control.
     /// </summary>
     internal sealed record FocusedControl(
-        string? Contents, bool IsTextTarget, bool RejectsText, bool Truncated, string? Identity);
+        ObservationSnapshot Snapshot, bool IsTextTarget, bool RejectsText, bool Truncated)
+    {
+        public string? Contents => Snapshot.Contents;
+        public string? Identity => Snapshot.Identity;
+    }
 
     /// <summary>Everything one read of the focused control tells us.</summary>
     private sealed record FocusedRead(
         string? Contents, string? SelectedText, string? Role, bool Editable,
-        bool IsTextTarget, bool RejectsText, bool Truncated, string? Identity, RectInfo? Rect, RectInfo? CaretRect);
+        bool IsTextTarget, bool RejectsText, bool Truncated, string? Identity, RectInfo? Rect,
+        AutomationElement Element, bool HasTextPattern);
 
     /// <summary>
     /// Control types that never take pasted text. A focused element of one of
@@ -75,11 +79,13 @@ internal sealed class UiaService
     public FocusedControl GetFocusedControl()
     {
         var read = ReadFocused(includeSelection: false);
-        if (read == null) return new FocusedControl(null, false, false, false, null);
+        if (read == null) return new FocusedControl(default, false, false, false);
         // A control that refuses text is never a text target, even when the
         // provider happens to expose a text pattern on it.
         bool isTextTarget = read.IsTextTarget && !read.RejectsText;
-        return new FocusedControl(read.Contents, isTextTarget, read.RejectsText, read.Truncated, read.Identity);
+        return new FocusedControl(
+            new ObservationSnapshot(read.Contents, read.Identity, read.Element, read.HasTextPattern),
+            isTextTarget, read.RejectsText, read.Truncated);
     }
 
     /// <summary>
@@ -92,6 +98,7 @@ internal sealed class UiaService
         {
             var element = AutomationElement.FocusedElement;
             if (element is null) return null;
+            int maxRead = includeSelection ? MaxTextRead : MaxObservationRead;
 
             string? role = null;
             try { role = element.Current.ControlType?.ProgrammaticName; } catch { }
@@ -116,15 +123,13 @@ internal sealed class UiaService
                         try
                         {
                             var selection = text.GetSelection();
-                            if (selection.Length > 0) selected = selection[0].GetText(MaxSelectionRead);
+                            if (selection.Length > 0) selected = ReadTextRange(selection[0], MaxSelectionRead, out _);
                         }
                         catch { }
                     }
                     try
                     {
-                        var read = text.DocumentRange.GetText(MaxTextRead);
-                        truncated = read.Length >= MaxTextRead;
-                        contents = read;
+                        contents = ReadTextRange(text.DocumentRange, maxRead, out truncated);
                     }
                     catch { }
                 }
@@ -143,16 +148,8 @@ internal sealed class UiaService
                         var val = value.Current.Value;
                         if (val != null)
                         {
-                            if (val.Length > MaxTextRead)
-                            {
-                                contents = val[..MaxTextRead];
-                                truncated = true;
-                            }
-                            else
-                            {
-                                contents = val;
-                                truncated = false;
-                            }
+                            truncated = val.Length > maxRead;
+                            contents = truncated ? TruncateText(val, maxRead) : val;
                         }
                     }
                 }
@@ -175,7 +172,7 @@ internal sealed class UiaService
             // receive pasted text; anything else ("missed the text box") cannot.
             bool isTextTarget = hasValue || hasText || IsEditRole(role);
             return new FocusedRead(contents, selected, role, editable, isTextTarget,
-                RejectsText(role), truncated, identity, rect, null);
+                RejectsText(role), truncated, identity, rect, element, hasText);
         }
         catch
         {
@@ -259,7 +256,7 @@ internal sealed class UiaService
             if (element.TryGetCurrentPattern(TextPattern.Pattern, out var textObj))
             {
                 hasText = true;
-                contents = ((TextPattern)textObj).DocumentRange.GetText(MaxTextRead);
+                contents = ReadTextRange(((TextPattern)textObj).DocumentRange, MaxObservationRead, out _);
             }
         }
         catch { }
@@ -273,7 +270,7 @@ internal sealed class UiaService
                     var val = ((ValuePattern)valueObj).Current.Value;
                     if (val != null)
                     {
-                        contents = val.Length > MaxTextRead ? val[..MaxTextRead] : val;
+                        contents = val.Length > MaxObservationRead ? TruncateText(val, MaxObservationRead) : val;
                     }
                 }
             }
@@ -283,22 +280,17 @@ internal sealed class UiaService
         return (contents, hasText);
     }
 
-    /// <summary>
-    /// A stable-ish identity for the focused element (native window handle plus
-    /// runtime id), compared across polls to detect a focus change. Null when it
-    /// cannot be read.
-    /// </summary>
-    public string? GetFocusedIdentity()
+    private static string ReadTextRange(TextPatternRange range, int limit, out bool truncated)
     {
-        try
-        {
-            var element = AutomationElement.FocusedElement;
-            if (element is null) return null;
-            return IdentityOf(element);
-        }
-        catch
-        {
-            return null;
-        }
+        string text = range.GetText(limit);
+        truncated = text.Length >= limit;
+        return truncated ? TruncateText(text, limit) : text;
     }
+
+    private static string TruncateText(string text, int limit)
+    {
+        if (char.IsHighSurrogate(text[limit - 1])) limit--;
+        return text[..limit];
+    }
+
 }

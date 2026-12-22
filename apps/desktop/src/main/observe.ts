@@ -32,7 +32,7 @@ export interface LearnedBatchEvent {
 }
 
 export interface ObservationDeps {
-  helper: HelperClient;
+  helper: Pick<HelperClient, 'isAvailable' | 'startEditObservation' | 'stopEditObservation' | 'flushEditObservation' | 'onEditedText'>;
   db: Db;
   getSettings: () => Settings;
   getProvider: () => DecisionProvider | undefined;
@@ -53,7 +53,7 @@ const MAX_REPEAT_PAIRS = 100;
 /**
  * End reasons where the final helper snapshot cannot be trusted as an edit
  * to the pasted dictation. Recoverable ends (`observation_window_elapsed`,
- * `next_paste_started`, `listener_stopped`, `textbox_emptied`, `focus_changed`,
+ * `next_paste_started`, `next_dictation_started`, `listener_stopped`, `textbox_emptied`, `focus_changed`,
  * `trailing_newline_added`, `anchor_mismatch_transcript_intact`) remain trusted.
  */
 export const UNTRUSTED_END_REASONS: ReadonlySet<string> = new Set([
@@ -83,6 +83,7 @@ interface UndoBatch {
  */
 export class ObservationCoordinator {
   private readonly pending = new Map<string, PendingObservation>();
+  private readonly finishing = new Set<Promise<void>>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly undoBatches = new Map<string, UndoBatch>();
   private readonly repeatPairs = new Set<string>();
@@ -92,7 +93,11 @@ export class ObservationCoordinator {
 
   constructor(private readonly deps: ObservationDeps) {
     this.lastObserveSetting = deps.getSettings().decisions.observe;
-    this.unsubscribe = deps.helper.onEditedText((event) => void this.onEditedText(event));
+    this.unsubscribe = deps.helper.onEditedText((event) => {
+      const done = this.onEditedText(event);
+      this.finishing.add(done);
+      void done.finally(() => this.finishing.delete(done));
+    });
   }
 
   /**
@@ -139,6 +144,20 @@ export class ObservationCoordinator {
       });
   }
 
+  async flushBeforeDictation(): Promise<void> {
+    if (!this.deps.getSettings().decisions.observe) return;
+    if (this.pending.size > 0 && this.deps.helper.isAvailable()) {
+      try {
+        await this.deps.helper.flushEditObservation();
+      } catch (err) {
+        this.deps.log.debug('flushEditObservation failed', { message: (err as Error).message });
+      }
+    }
+    // The helper queues the terminal event before the reply. A natural end can
+    // also have emitted already while the learn decision is still in flight.
+    await Promise.all(this.finishing);
+  }
+
   /**
    * Undo an auto-learned batch by `operationId` using guarded content-addressed
    * deletion (returns how many rows were actually deleted).
@@ -157,6 +176,7 @@ export class ObservationCoordinator {
 
   dispose(): void {
     this.unsubscribe();
+    this.settingsEpoch += 1;
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.pending.clear();
@@ -303,6 +323,8 @@ export class ObservationCoordinator {
         repeatPairs: this.repeatPairs,
         timeoutMs: this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       });
+
+      if (!this.deps.getSettings().decisions.observe || startEpoch !== this.settingsEpoch) return;
 
       this.rememberRepeatCandidates(
         filteredCandidates.map((c) => candidatePairKey(c.phrase, c.observedSource)),

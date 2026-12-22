@@ -26,6 +26,7 @@ internal static class Program
     private static UiaService _uia = null!;
     private static KeyboardHook _hook = null!;
     private static EditObservationService _observation = null!;
+    private static (string PasteId, UiaService.ObservationSnapshot Snapshot)? _pasteBaseline;
     private static AudioMuteService _audioMute = null!;
     private static CleanupTaggerService _cleanup = null!;
 
@@ -75,7 +76,7 @@ internal static class Program
             "win32",
             // The protocol revision the app checks. Bump it with
             // HELPER_PROTOCOL_VERSION in packages/helper-protocol.
-            2);
+            3);
 
         // Message pump required by the low-level hook.
         while (NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
@@ -153,14 +154,22 @@ internal static class Program
             {
                 var pasteId = GetString(p, "pasteId") ?? string.Empty;
                 var expected = GetString(p, "expectedText") ?? string.Empty;
-                _observation.Start(pasteId, expected, GetInt(p, "windowMs"), GetInt(p, "pollMs"));
+                var pasted = _pasteBaseline is { } baseline && baseline.PasteId == pasteId
+                    ? baseline.Snapshot : (UiaService.ObservationSnapshot?)null;
+                _pasteBaseline = null;
+                _observation.Start(pasteId, expected, GetInt(p, "windowMs"), GetInt(p, "pollMs"), pasted);
                 EventWriter.ResultOk(id);
                 break;
             }
 
             case "stopEditObservation":
+                _pasteBaseline = null;
                 _observation.Stop();
                 EventWriter.ResultOk(id);
+                break;
+
+            case "flushEditObservation":
+                _ = FlushEditObservation(id);
                 break;
 
             case "suppressSystemAudio":
@@ -179,7 +188,7 @@ internal static class Program
                 var restore = !(p is { } pr && pr.TryGetProperty("restoreClipboard", out var r) && r.ValueKind == JsonValueKind.False);
                 var keepOnMiss = p is { } pk && pk.TryGetProperty("keepClipboardOnMiss", out var k) && k.ValueKind == JsonValueKind.True;
                 var ownerPid = (uint)(p is { } po && po.TryGetProperty("ownerPid", out var op) && op.TryGetUInt32(out var opid) ? opid : 0u);
-                EventWriter.Result(id, Paste(text, restore, keepOnMiss, ownerPid));
+                EventWriter.Result(id, Paste(text, restore, keepOnMiss, ownerPid, GetString(p, "pasteId")));
                 break;
             }
 
@@ -290,8 +299,15 @@ internal static class Program
         return list.ToArray();
     }
 
-    private static PasteResult Paste(string text, bool restore, bool keepOnMiss, uint ownerPid)
+    private static async Task FlushEditObservation(int id)
     {
+        await _observation.Flush().ConfigureAwait(false);
+        EventWriter.ResultOk(id);
+    }
+
+    private static PasteResult Paste(string text, bool restore, bool keepOnMiss, uint ownerPid, string? pasteId)
+    {
+        _pasteBaseline = null;
         ClipboardSnapshot? snapshot = null;
         if (ownerPid != 0) _focus.SetOwnerPid(ownerPid);
         if (restore)
@@ -309,6 +325,7 @@ internal static class Program
         bool ok = false;
         bool clipboardWritten = false;
         var verdict = PasteVerdict.Unknown;
+        PasteEvidence? evidence = null;
         try
         {
             // If the clipboard write fails (another app holds it open), pasting
@@ -325,9 +342,17 @@ internal static class Program
             _focus.RestoreForeignFocus();
             // Remember what was focused when the chord goes out: a focus that
             // moves afterwards cannot be used to judge where the paste went.
-            var focusIdentity = SafeFocusedIdentity();
+            var before = SafeFocusedControl();
+            string needle = EditObservationService.NormalizeWhitespace(text);
+            evidence = new PasteEvidence(before?.Identity, needle, CountOccurrences(before?.Contents, needle));
+            if (pasteId != null && evidence.PreviousOccurrences > 0)
+            {
+                // A new occurrence can prove delivery without identifying which
+                // copy was pasted. Do not fall back to anchoring an old copy.
+                _pasteBaseline = (pasteId, default);
+            }
             ok = NativeMethods.SendChord(new[] { NativeMethods.VK_CONTROL }, NativeMethods.VK_V);
-            if (ok) verdict = VerifyPasteLanded(text, focusIdentity);
+            if (ok) verdict = VerifyPasteLanded(evidence, pasteId);
         }
         finally
         {
@@ -343,7 +368,8 @@ internal static class Program
                     // otherwise wait for the target to show the text before putting
                     // the old contents back, so a slow app cannot read the restored
                     // clipboard instead of the transcript.
-                    if (ok && verdict != PasteVerdict.Landed) WaitForPasteToLand(text);
+                    if (ok && evidence != null && verdict != PasteVerdict.Landed)
+                        WaitForPasteToLand(evidence, verdict == PasteVerdict.Unknown ? pasteId : null);
                     _clipboard.Restore(snapshot?.Data);
                 }
             }
@@ -361,10 +387,9 @@ internal static class Program
     /// grace window ends, and returns at once when the focused control cannot
     /// take text (it will never read the clipboard).
     /// </summary>
-    private static bool WaitForPasteToLand(string text)
+    private static bool WaitForPasteToLand(PasteEvidence evidence, string? pasteId)
     {
-        string normalizedNeedle = EditObservationService.NormalizeWhitespace(text);
-        if (normalizedNeedle.Length == 0) return false;
+        if (evidence.Needle.Length == 0) return false;
         long deadline = Environment.TickCount64 + RestoreGraceMs;
         int delay = RestorePollMs;
         while (Environment.TickCount64 < deadline)
@@ -377,7 +402,11 @@ internal static class Program
             if (control == null) continue;
             // A control that cannot take text never consumes the clipboard.
             if (control.RejectsText) return false;
-            if (EditObservationService.ContainsPreNormalized(control.Contents, normalizedNeedle)) return true;
+            if (evidence.ShowsNewText(control))
+            {
+                RememberVerifiedPaste(pasteId, evidence, control);
+                return true;
+            }
         }
         return false;
     }
@@ -398,10 +427,9 @@ internal static class Program
     /// that moved — is Unknown, so a paste that landed is never reported as a
     /// miss and the clipboard is not clobbered on a guess.
     /// </summary>
-    private static PasteVerdict VerifyPasteLanded(string text, string? focusIdentity)
+    private static PasteVerdict VerifyPasteLanded(PasteEvidence evidence, string? pasteId)
     {
-        if (string.IsNullOrEmpty(text)) return PasteVerdict.Unknown;
-        string normalizedNeedle = EditObservationService.NormalizeWhitespace(text);
+        if (evidence.Needle.Length == 0) return PasteVerdict.Unknown;
         const int timeoutMs = 400;
         const int pollMs = 70;
         // The target app needs a moment to act on the chord: the first reads
@@ -417,7 +445,7 @@ internal static class Program
         // The control that was focused when the chord went out; a different
         // control later on means the focus moved and the paste cannot be
         // attributed to what is focused now.
-        string? firstIdentity = focusIdentity;
+        string? firstIdentity = evidence.FocusIdentity;
         bool focusMoved = false;
 
         for (; ; )
@@ -443,7 +471,11 @@ internal static class Program
                 {
                     consecutiveRejects = 0;
                     sawTextTarget = true;
-                    if (EditObservationService.ContainsPreNormalized(control.Contents, normalizedNeedle)) return PasteVerdict.Landed;
+                    if (evidence.ShowsNewText(control))
+                    {
+                        if (!focusMoved) RememberVerifiedPaste(pasteId, evidence, control);
+                        return PasteVerdict.Landed;
+                    }
                     // An empty or truncated read cannot prove the text is absent.
                     if (string.IsNullOrEmpty(control.Contents) || control.Truncated) sawUnreadableTextTarget = true;
                 }
@@ -471,20 +503,43 @@ internal static class Program
         if (focusMoved) return PasteVerdict.Unknown;
         // Never saw a text target at all, or its contents were unreadable: no
         // positive evidence either way.
-        if (!sawTextTarget || sawUnreadableTextTarget) return PasteVerdict.Unknown;
+        if (!sawTextTarget || sawUnreadableTextTarget || evidence.PreviousOccurrences > 0) return PasteVerdict.Unknown;
         // A readable text target never received our text within the window.
         return PasteVerdict.Missed;
+    }
+
+    private static void RememberVerifiedPaste(string? pasteId, PasteEvidence evidence, UiaService.FocusedControl control)
+    {
+        if (pasteId != null && evidence.PreviousOccurrences == 0 &&
+            evidence.FocusIdentity != null && control.Identity == evidence.FocusIdentity)
+            _pasteBaseline = (pasteId, control.Snapshot);
+    }
+
+    private sealed record PasteEvidence(string? FocusIdentity, string Needle, int PreviousOccurrences)
+    {
+        public bool ShowsNewText(UiaService.FocusedControl control) => PreviousOccurrences == 0
+            ? EditObservationService.ContainsPreNormalized(control.Contents, Needle)
+            : FocusIdentity != null && FocusIdentity == control.Identity &&
+                CountOccurrences(control.Contents, Needle) > PreviousOccurrences;
+    }
+
+    private static int CountOccurrences(string? text, string needle)
+    {
+        if (string.IsNullOrEmpty(text) || needle.Length == 0) return 0;
+        string normalized = EditObservationService.NormalizeWhitespace(text);
+        int count = 0;
+        int start = 0;
+        while ((start = normalized.IndexOf(needle, start, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            start += needle.Length;
+        }
+        return count;
     }
 
     private static UiaService.FocusedControl? SafeFocusedControl()
     {
         try { return _uia.GetFocusedControl(); }
-        catch { return null; }
-    }
-
-    private static string? SafeFocusedIdentity()
-    {
-        try { return _uia.GetFocusedIdentity(); }
         catch { return null; }
     }
 

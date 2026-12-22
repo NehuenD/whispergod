@@ -23,6 +23,7 @@ internal sealed class EditObservationService : IDisposable
     private const int MaxTextLength = 20000;
     private const double MaxDistance = 0.9;
     private const double SingleAnchorRecoveryMaxDistance = 0.55;
+    private const string FlushReason = "next_dictation_started";
 
     private readonly Func<long> _keystrokes;
     private readonly Func<string> _lastKeystroke;
@@ -30,7 +31,6 @@ internal sealed class EditObservationService : IDisposable
     private readonly object _gate = new();
     private readonly ManualResetEventSlim _wake = new(false);
     private readonly ManualResetEventSlim _cancelEvent = new(false);
-    private readonly ManualResetEventSlim _idle = new(true);
     private readonly AutoResetEvent _uiaWake = new(false);
 
     private Thread? _worker;
@@ -62,7 +62,8 @@ internal sealed class EditObservationService : IDisposable
     }
 
     /// <summary>Begin observing; cancels any active observation first.</summary>
-    public void Start(string pasteId, string expectedText, int? windowMs, int? pollMs)
+    public void Start(string pasteId, string expectedText, int? windowMs, int? pollMs,
+        UiaService.ObservationSnapshot? pasted = null)
     {
         CancelActive("next_paste_started");
 
@@ -74,8 +75,7 @@ internal sealed class EditObservationService : IDisposable
             if (_disposed) return;
             EnsureWorker();
             _cancelEvent.Reset();
-            _idle.Reset();
-            _pending = new Job(pasteId, expectedText, window, poll);
+            _pending = new Job(pasteId, expectedText, window, poll, pasted);
             _current = new Session();
         }
         _wake.Set();
@@ -83,6 +83,20 @@ internal sealed class EditObservationService : IDisposable
 
     /// <summary>Stop the active observation, if any.</summary>
     public void Stop() => CancelActive("listener_stopped");
+
+    public Task Flush()
+    {
+        lock (_gate)
+        {
+            if (_current == null) return Task.CompletedTask;
+            if (!_current.Completing)
+            {
+                _current.CancelReason ??= FlushReason;
+                _cancelEvent.Set();
+            }
+            return _current.Published.Task;
+        }
+    }
 
     public void Dispose()
     {
@@ -101,7 +115,6 @@ internal sealed class EditObservationService : IDisposable
         }
         _wake.Dispose();
         _cancelEvent.Dispose();
-        _idle.Dispose();
         _uiaWake.Dispose();
     }
 
@@ -110,18 +123,23 @@ internal sealed class EditObservationService : IDisposable
         Session? current;
         lock (_gate)
         {
-            _pending = null;
             current = _current;
+            if (current == null) return;
+            if (_pending != null)
+            {
+                _pending = null;
+                _current = null;
+                current.Published.TrySetResult();
+                return;
+            }
+            if (!current.Completing)
+            {
+                current.CancelReason ??= reason;
+                _cancelEvent.Set();
+            }
         }
-        if (current != null)
-        {
-            current.CancelReason = reason;
-            current.Cancelled = true;
-            _cancelEvent.Set();
-            // Bounded wait so a session blocked in a UIA call does not pile up,
-            // and so its terminal event is flushed before we move on.
-            try { _idle.Wait(500); } catch { /* ignore */ }
-        }
+        // Bounded wait so a session blocked in a UIA call does not pile up.
+        current.Published.Task.Wait(500);
     }
 
     private void WorkerLoop()
@@ -142,15 +160,11 @@ internal sealed class EditObservationService : IDisposable
                 if (job == null) _wake.Reset();
             }
             if (exit) break;
-            if (job == null || session == null)
-            {
-                _idle.Set();
-                continue;
-            }
+            if (job == null || session == null) continue;
 
             try
             {
-                Run(uia, session, job.PasteId, job.ExpectedText, job.WindowMs, job.PollMs);
+                Run(uia, session, job);
             }
             finally
             {
@@ -158,15 +172,15 @@ internal sealed class EditObservationService : IDisposable
                 {
                     if (ReferenceEquals(_current, session)) _current = null;
                 }
-                _idle.Set();
+                session.Published.TrySetResult();
             }
         }
     }
 
-    private void Run(UiaService uia, Session session, string pasteId, string expectedText, int windowMs, int pollMs)
+    private void Run(UiaService uia, Session session, Job job)
     {
         long startedAt = Environment.TickCount64;
-        long deadline = startedAt + windowMs;
+        long deadline = startedAt + job.WindowMs;
         long keystrokeStart = _keystrokes();
 
         string? lastSpan = null;
@@ -184,14 +198,14 @@ internal sealed class EditObservationService : IDisposable
 
         try
         {
-            string expectedNormalized = NormalizeLineEndings(expectedText);
-            var first = uia.ReadObservationSnapshot();
+            string expectedNormalized = NormalizeLineEndings(job.ExpectedText);
+            var first = job.Pasted ?? uia.ReadObservationSnapshot();
             string? identity = first.Identity;
             targetElement = first.Element;
 
-            if (session.Cancelled)
+            if (session.CancelReason is { } stopped && stopped != FlushReason)
             {
-                reason = session.CancelReason ?? "listener_stopped";
+                reason = stopped;
             }
             else if (string.IsNullOrEmpty(first.Contents))
             {
@@ -208,26 +222,32 @@ internal sealed class EditObservationService : IDisposable
                 anchored = true;
                 anchor = initialAnchor;
                 lastSpan = initialAnchor.LastSpan;
-                lastDistance = NormalizedDistance(expectedNormalized, lastSpan);
-                uiaEventsAttached = AttachUiaHandlers(
-                    first.Element, first.HasTextPattern,
-                    out focusHandler, out textHandler, out selHandler);
+                lastDistance = initialAnchor.LastDistance;
+                if (!session.FlushRequested)
+                {
+                    uiaEventsAttached = AttachUiaHandlers(
+                        first.Element, first.HasTextPattern,
+                        out focusHandler, out textHandler, out selHandler);
+                }
             }
 
-            int waitSliceMs = uiaEventsAttached ? Math.Max(pollMs, EventFallbackPollMs) : pollMs;
+            int waitSliceMs = uiaEventsAttached ? Math.Max(job.PollMs, EventFallbackPollMs) : job.PollMs;
             var waitHandles = new WaitHandle[] { _cancelEvent.WaitHandle, _uiaWake };
 
-            while (anchored && anchor != null && !session.Cancelled && Environment.TickCount64 < deadline)
+            while (anchored && anchor != null)
             {
-                int remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 1, waitSliceMs);
-                int signaled = WaitHandle.WaitAny(waitHandles, remaining);
-                if (signaled == 0 || session.Cancelled) break;
-                if (signaled == 1)
+                if (ShouldStopWaiting(session, Environment.TickCount64 >= deadline, out bool finalRead)) break;
+                if (!finalRead)
                 {
-                    // Debounce rapid keystrokes/UIA bursts so edits settle before reading.
-                    if (_cancelEvent.Wait(DebounceMs)) break;
-                    // Drain any duplicate wake queued during debounce.
-                    _uiaWake.Reset();
+                    int remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 1, waitSliceMs);
+                    int signaled = WaitHandle.WaitAny(waitHandles, remaining);
+                    if (signaled == 1)
+                    {
+                        // Debounce rapid keystrokes/UIA bursts so edits settle before reading.
+                        _cancelEvent.Wait(DebounceMs);
+                        _uiaWake.Reset();
+                    }
+                    if (ShouldStopWaiting(session, false, out finalRead)) break;
                 }
 
                 endLastKeystroke = _lastKeystroke();
@@ -244,6 +264,11 @@ internal sealed class EditObservationService : IDisposable
                     if (!string.IsNullOrEmpty(finalOriginal))
                     {
                         var finalEval = EvaluateAnchoredUpdate(finalOriginal, anchor, endLastKeystroke);
+                        if (IsExternalPaste(finalOriginal, anchor, finalEval, endLastKeystroke))
+                        {
+                            reason = "clipboard_paste";
+                            break;
+                        }
                         if (finalEval.AnchoredStillValid && finalEval.Span != null &&
                             finalEval.Distance <= MaxDistance)
                         {
@@ -255,29 +280,21 @@ internal sealed class EditObservationService : IDisposable
                     break;
                 }
 
-                if (contents == null) continue;
+                if (contents == null)
+                {
+                    if (finalRead) break;
+                    continue;
+                }
 
                 // Manual Ctrl+V during observation inserts arbitrary external clipboard text;
                 // stop safely without attributing pasted third-party content as an edit.
-                if (endLastKeystroke == "cmd_v" &&
-                    !string.Equals(NormalizeLineEndings(contents), NormalizeLineEndings(anchor.LastFull), StringComparison.Ordinal))
+                var eval = EvaluateAnchoredUpdate(contents, anchor, endLastKeystroke);
+                if (IsExternalPaste(contents, anchor, eval, endLastKeystroke))
                 {
-                    var probe = EvaluateAnchoredUpdate(contents, anchor, endLastKeystroke);
-                    if (!probe.AnchoredStillValid || probe.Distance > 0.45)
-                    {
-                        reason = "clipboard_paste";
-                        break;
-                    }
-                }
-
-                if (contents.Length > MaxTextLength &&
-                    !TryKeepSpanInLongField(contents, anchor, endLastKeystroke, out var longEval))
-                {
-                    reason = "textbox_too_long";
+                    reason = "clipboard_paste";
                     break;
                 }
 
-                var eval = EvaluateAnchoredUpdate(contents, anchor, endLastKeystroke);
                 if (!eval.AnchoredStillValid)
                 {
                     reason = eval.Reason ?? "anchor_mismatch";
@@ -322,33 +339,55 @@ internal sealed class EditObservationService : IDisposable
                     reason = "trailing_newline_added";
                     break;
                 }
+                if (finalRead) break;
             }
-
-            if (session.Cancelled) reason = session.CancelReason ?? "listener_stopped";
         }
         catch
         {
             reason = "internal_error";
         }
 
+        lock (_gate)
+        {
+            session.Completing = true;
+            if (reason == "observation_window_elapsed" && session.CancelReason is { } ended) reason = ended;
+        }
+
         double? distance = anchored && lastSpan != null
-            ? (lastDistance ?? NormalizedDistance(NormalizeLineEndings(expectedText), lastSpan))
+            ? (lastDistance ?? NormalizedDistance(NormalizeLineEndings(job.ExpectedText), lastSpan))
             : (double?)null;
 
         _emit("updateEditedText", new EventWriter.EditedTextEvent(
             "updateEditedText",
-            pasteId,
+            job.PasteId,
             anchored ? lastSpan : null,
             distance,
             (int)(_keystrokes() - keystrokeStart),
             reason,
             Environment.TickCount64 - startedAt,
             endLastKeystroke));
+        session.Published.TrySetResult();
 
         // Unhook UIA listeners after emitting so external COM shutdown never delays
         // event delivery back to the desktop coordinator.
         DetachUiaHandlers(targetElement, focusHandler, textHandler, selHandler);
     }
+
+    private bool ShouldStopWaiting(Session session, bool expired, out bool finalRead)
+    {
+        lock (_gate)
+        {
+            string? cancellation = session.CancelReason;
+            finalRead = cancellation == FlushReason;
+            if (cancellation != null || expired) session.Completing = true;
+            return !finalRead && session.Completing;
+        }
+    }
+
+    private static bool IsExternalPaste(string contents, AnchorContext anchor, SpanEvaluation eval, string lastKeystroke)
+        => lastKeystroke == "cmd_v" &&
+           (!eval.AnchoredStillValid || eval.Distance > 0.45) &&
+           !string.Equals(NormalizeLineEndings(contents), anchor.LastFull, StringComparison.Ordinal);
 
     private bool AttachUiaHandlers(
         AutomationElement? element,
@@ -428,7 +467,8 @@ internal sealed class EditObservationService : IDisposable
         string ExpectedNormalized,
         string LastSpan,
         string LastFull,
-        bool RecoveredFromShift = false);
+        bool RecoveredFromShift = false,
+        double LastDistance = 0);
 
     internal readonly record struct SpanEvaluation(
         string? Span,
@@ -440,7 +480,7 @@ internal sealed class EditObservationService : IDisposable
     public static string NormalizeLineEndings(string value)
     {
         if (value.Length == 0) return string.Empty;
-        string s = Ascii.IsValid(value) ? value : value.Normalize(NormalizationForm.FormC);
+        string s = NormalizeUnicode(value);
         return s.IndexOf('\r') >= 0 ? s.Replace("\r\n", "\n").Replace('\r', '\n') : s;
     }
 
@@ -450,7 +490,8 @@ internal sealed class EditObservationService : IDisposable
         string full = NormalizeLineEndings(rawFullText);
         if (full.Length == 0 || expectedNormalized.Length == 0) return false;
 
-        if (!TryLocateNeedleSpan(full, expectedNormalized, out int start, out int end))
+        if (!TryLocateNeedleSpan(full, expectedNormalized, out int start, out int end) ||
+            end - start > MaxTextLength)
             return false;
 
         int beforeLen = Math.Min(AnchorLength, start);
@@ -459,18 +500,9 @@ internal sealed class EditObservationService : IDisposable
         string after = full.Substring(end, afterLen);
         string span = full.Substring(start, end - start);
 
-        anchor = new AnchorContext(before, after, expectedNormalized, span, full);
+        anchor = new AnchorContext(before, after, expectedNormalized, span, full,
+            LastDistance: NormalizedDistance(expectedNormalized, span));
         return true;
-    }
-
-    private static bool TryKeepSpanInLongField(
-        string rawFullText,
-        AnchorContext anchor,
-        string lastKeystroke,
-        out SpanEvaluation eval)
-    {
-        eval = EvaluateAnchoredUpdate(rawFullText, anchor, lastKeystroke);
-        return eval.AnchoredStillValid && (eval.Span?.Length ?? 0) <= MaxTextLength;
     }
 
     internal static SpanEvaluation EvaluateAnchoredUpdate(
@@ -479,6 +511,10 @@ internal sealed class EditObservationService : IDisposable
         string lastKeystroke)
     {
         string full = NormalizeLineEndings(rawCurrentFull);
+        if (string.Equals(full, anchor.LastFull, StringComparison.Ordinal))
+        {
+            return new SpanEvaluation(anchor.LastSpan, null, anchor.LastDistance, true, anchor);
+        }
         if (full.Length == 0)
         {
             return new SpanEvaluation(anchor.LastSpan, "textbox_emptied", 0, false, anchor);
@@ -563,11 +599,15 @@ internal sealed class EditObservationService : IDisposable
             return new SpanEvaluation(null, "transcript_region_removed", 1.0, false, anchor);
         }
 
+        if (extracted.Length > MaxTextLength)
+            return new SpanEvaluation(null, "textbox_too_long", 1.0, false, anchor);
+
         double dist = NormalizedDistance(anchor.ExpectedNormalized, extracted);
         nextAnchor = nextAnchor with
         {
             LastSpan = extracted,
             LastFull = full,
+            LastDistance = dist,
             RecoveredFromShift = nextAnchor.RecoveredFromShift || recoveredShift,
         };
 
@@ -742,7 +782,7 @@ internal sealed class EditObservationService : IDisposable
     public static string NormalizeWhitespace(string value)
     {
         if (value.Length == 0) return string.Empty;
-        string s = Ascii.IsValid(value) ? value : value.Normalize(NormalizationForm.FormC);
+        string s = NormalizeUnicode(value);
 
         // Fast-path: already trimmed with only single ASCII space separators.
         if (IsCleanSingleSpaced(s)) return s;
@@ -767,6 +807,13 @@ internal sealed class EditObservationService : IDisposable
         }
         if (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
         return sb.ToString();
+    }
+
+    private static string NormalizeUnicode(string value)
+    {
+        if (Ascii.IsValid(value)) return value;
+        try { return value.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { return value; } // A UIA provider can return malformed UTF-16.
     }
 
     private static bool IsCleanSingleSpaced(string s)
@@ -872,11 +919,14 @@ internal sealed class EditObservationService : IDisposable
         }
     }
 
-    private sealed record Job(string PasteId, string ExpectedText, int WindowMs, int PollMs);
+    private sealed record Job(string PasteId, string ExpectedText, int WindowMs, int PollMs,
+        UiaService.ObservationSnapshot? Pasted);
 
     private sealed class Session
     {
-        public volatile bool Cancelled;
         public volatile string? CancelReason;
+        public bool FlushRequested => CancelReason == FlushReason;
+        public bool Completing;
+        public TaskCompletionSource Published { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

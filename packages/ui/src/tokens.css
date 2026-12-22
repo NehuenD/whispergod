@@ -1,0 +1,218 @@
+/*
+ * whispergod design tokens.
+ *
+ * Warm off-white paper, near-black ink, teal brand accent, plus semantic ramps.
+ * Semantic tokens are the only ones components should reference.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --theme: light;
+
+  /* Warm off-white paper (app background). */
+  --paper-50: #fcfcfb;
+  --paper-100: #faf9f7;
+  --paper-200: #f8f7f3;
+  --paper-300: #f7f6f2;
+  --paper-400: #f6f5f1;
+  --paper-500: #f5f4f0;
+  --paper-600: #eeebe3;
+  --paper-700: #c5c0b3;
+  --paper-800: #a39d8e;
+  --paper-900: #736e62;
+  --paper-950: #4d4a42;
+
+  /* Near-black ink. */
+  --ink-50: #e9e8e1;
+  --ink-100: #deddd7;
+  --ink-200: #c8c8c2;
+  --ink-300: #b3b2ad;
+  --ink-400: #9d9c98;
+  --ink-500: #878683;
+  --ink-600: #71716e;
+  --ink-700: #5b5b59;
+  --ink-800: #464544;
+  --ink-875: #343432;
+  --ink-900: #30302f;
+  --ink-910: #2a2a29;
+  --ink-925: #202020;
+  --ink-950: #1a1a1a;
+
+  /* Brand accent (teal). */
+  --brand-50: #e2f5f2;
+  --brand-100: #c6ebe6;
+  --brand-200: #9fd9cf;
+  --brand-300: #7fccc0;
+  --brand-400: #68bdb0;
+  --brand-500: #4daa9d;
+  --brand-600: #369489;
+  --brand-700: #247872;
+  --brand-800: #1a5c5c;
+  --brand-900: #0f4646;
+  --brand-950: #034f46;
+
+  /* Vivid accents sampled from the product illustration. Used sparingly — for
+     metrics, badges and states — never as large fills. */
+  --sun-300: #ffe07a;
+  --sun-400: #ffd21e;
+  --sun-500: #f5b90a;
+  --sun-600: #c98f00;
+  --magenta-300: #ffa8d1;
+  --magenta-400: #f8559b;
+  --magenta-500: #ec2d7d;
+  --magenta-600: #c81e66;
+  --coral-400: #fb8a3c;
+  --coral-500: #f97316;
+  --indigo-400: #5b8cff;
+  --indigo-500: #2f6bff;
+  --indigo-600: #1d4ed8;
+
+  /* Signal (highlight yellow) for learned/starred accents. */
+  --signal-50: #fffffd;
+  --signal-300: #ffffef;
+  --signal-500: #f7f7db;
+  --signal-600: #efefc9;
+  --signal-950: #a9a939;
+
+  --pure-white: #ffffff;
+  --pure-black: #000000;
+
+  /* Semantic ramps. */
+  --red-450: #ff5757;
+  --red-600: #dc2626;
+  --green-400: #4ade80;
+  --green-600: #16a34a;
+  --blue-400: #60a5fa;
+  --blue-600: #2563eb;
+  --orange-500: #f59e0b;
+  --orange-600: #ea580c;
+
+  /* Semantic tokens (reference these from components). */
+  --background: var(--paper-50);
+  --background-secondary: var(--paper-500);
+  --background-tertiary: var(--paper-500);
+  --card: var(--pure-white);
+  --popover: var(--paper-50);
+  --primary: var(--ink-950);
+  --primary-foreground: var(--paper-50);
+  --foreground: var(--ink-950);
+  --foreground-secondary: var(--ink-900);
+  --foreground-tertiary: var(--ink-600);
+  --muted: var(--paper-500);
+  --muted-foreground: var(--ink-600);
+  --muted-hover: #f1ebe1;
+  --accent: var(--brand-500);
+  --accent-foreground: var(--paper-50);
+  --accent-2: var(--magenta-500);
+  --border: var(--paper-600);
+  --input: var(--paper-600);
+  --ring: var(--brand-600);
+  --destructive: var(--red-600);
+  --destructive-foreground: var(--paper-50);
+  --info: var(--blue-600);
+  --success: var(--green-600);
+  --warning: var(--orange-600);
+  --recording-background: var(--green-400);
+  --recording-foreground: var(--green-600);
+
+  /* Metric ink — one hue per stat so numbers read as a small palette. */
+  --metric-1: var(--brand-600);
+  --metric-2: var(--indigo-600);
+  --metric-3: var(--coral-500);
+  --metric-4: var(--magenta-500);
+
+  /* Soft tinted washes for chips, active nav, icon wells. */
+  --tint-brand: color-mix(in srgb, var(--brand-500) 14%, transparent);
+  --tint-sun: color-mix(in srgb, var(--sun-400) 22%, transparent);
+  --tint-magenta: color-mix(in srgb, var(--magenta-500) 13%, transparent);
+  --tint-indigo: color-mix(in srgb, var(--indigo-500) 13%, transparent);
+  --tint-coral: color-mix(in srgb, var(--coral-500) 14%, transparent);
+
+  /* Component/state tokens. */
+  --keycap-bg: var(--pure-white);
+  --keycap-edge: var(--paper-700);
+  --keycap-drop: var(--paper-600);
+  --keycap-ink: var(--ink-700);
+  --dialog-border-radius: 16px;
+  --dialog-padding: 24px;
+  --toggle-active-bg: var(--ink-950);
+  --waveform-bar-width: 3px;
+  --spring-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --toast-easing: cubic-bezier(0.16, 1, 0.3, 1);
+  --page-gutter: 32px;
+
+  /* Shape & depth. */
+  --radius-control: 6px;
+  --radius-card: 14px;
+  --radius-modal: 16px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(26, 26, 26, 0.04), 0 4px 12px -4px rgba(26, 26, 26, 0.08);
+  --shadow-card-hover: 0 2px 4px rgba(26, 26, 26, 0.05), 0 10px 24px -8px rgba(26, 26, 26, 0.14);
+  --shadow-modal: 0 20px 25px -5px rgba(26, 26, 26, 0.1), 0 8px 10px -6px rgba(26, 26, 26, 0.1);
+  --shadow-popover: 0 8px 24px -6px rgba(26, 26, 26, 0.16);
+
+  /* Typography.
+     The plan named four variable font families. No font files ship, so the
+     stacks name the system fonts that are actually there: a font the app does
+     not ship is a promise it cannot keep. */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font-ui);
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --text-body: 16px;
+  --text-label: 12px;
+  --text-h1: 24px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --theme: dark;
+
+  --background: var(--ink-950);
+  --background-secondary: #131316;
+  --background-tertiary: var(--ink-925);
+  --card: var(--ink-925);
+  --popover: var(--ink-950);
+  --primary: var(--paper-50);
+  --primary-foreground: var(--ink-950);
+  --foreground: var(--paper-50);
+  --foreground-secondary: var(--ink-100);
+  --foreground-tertiary: var(--ink-400);
+  --muted: var(--ink-925);
+  --muted-foreground: var(--ink-400);
+  --muted-hover: var(--ink-900);
+  --accent: var(--brand-400);
+  --accent-foreground: var(--ink-950);
+  --accent-2: var(--magenta-400);
+  --border: var(--ink-900);
+  --input: var(--ink-875);
+  --ring: var(--brand-300);
+  --destructive: var(--red-450);
+  --info: var(--blue-400);
+  --success: var(--green-400);
+  --warning: var(--orange-500);
+  --recording-background: color-mix(in srgb, var(--green-400) 15%, transparent);
+  --recording-foreground: var(--green-400);
+
+  --metric-1: var(--brand-300);
+  --metric-2: var(--indigo-400);
+  --metric-3: var(--coral-400);
+  --metric-4: var(--magenta-400);
+
+  --tint-brand: color-mix(in srgb, var(--brand-400) 18%, transparent);
+  --tint-sun: color-mix(in srgb, var(--sun-400) 20%, transparent);
+  --tint-magenta: color-mix(in srgb, var(--magenta-400) 18%, transparent);
+  --tint-indigo: color-mix(in srgb, var(--indigo-400) 18%, transparent);
+  --tint-coral: color-mix(in srgb, var(--coral-500) 18%, transparent);
+
+  --keycap-bg: var(--ink-875);
+  --keycap-edge: var(--ink-800);
+  --keycap-drop: var(--ink-900);
+  --keycap-ink: var(--paper-200);
+  --toggle-active-bg: var(--paper-50);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 2px 12px -4px rgba(0, 0, 0, 0.6);
+  --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 6px 22px -6px rgba(0, 0, 0, 0.7);
+  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+  --shadow-popover: 0 8px 24px -6px rgba(0, 0, 0, 0.5);
+}

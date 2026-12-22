@@ -1,0 +1,1624 @@
+:root {
+  /* Legacy hub aliases mapped onto the shared @whispergod/ui tokens. */
+  --fg-muted: var(--foreground-tertiary);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+/* ---- Shell ------------------------------------------------------------- */
+.wg-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+}
+.wg-titlebar__left,
+.wg-titlebar__right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wg-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.wg-brand span {
+  color: var(--accent);
+}
+.wg-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 192px 1fr;
+}
+.wg-sidebar {
+  padding: 4px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+}
+.wg-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wg-nav-group--footer {
+  margin-top: auto;
+}
+.wg-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  padding: 7px 10px;
+  min-height: 36px;
+  border-radius: var(--radius-control);
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 550;
+  text-align: left;
+  width: 100%;
+  transition: background 140ms var(--spring-easing), color 140ms var(--spring-easing);
+}
+.wg-nav-item:hover {
+  background: var(--muted-hover);
+  color: var(--foreground);
+}
+.wg-nav-item svg {
+  transition: color 140ms var(--spring-easing);
+}
+.wg-nav-item:hover svg {
+  color: var(--accent);
+}
+.wg-nav-item.active {
+  background: var(--tint-brand);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.wg-nav-item.active svg {
+  color: var(--accent);
+}
+.wg-nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.wg-version {
+  padding: 8px 10px 0;
+  font-size: 11px;
+  color: var(--foreground-tertiary);
+}
+.wg-main {
+  overflow: auto;
+  padding: var(--page-gutter);
+  padding-bottom: 64px;
+  background: var(--background-secondary);
+  border-top-left-radius: var(--radius-card);
+}
+.wg-page {
+  max-width: 1180px;
+}
+
+h1 {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+.sub {
+  color: var(--fg-muted);
+  margin-bottom: 22px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.stat-row {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.stat {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+.stat .n {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stat .l {
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.row:last-child {
+  border-bottom: none;
+}
+.row .k {
+  font-weight: 600;
+}
+.row .d {
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+label.field {
+  display: block;
+  margin-bottom: 14px;
+}
+label.field > span {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+input[type='text'],
+input[type='password'],
+input[type='number'],
+select,
+textarea {
+  width: 100%;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  padding: 9px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+button.btn {
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.btn:hover {
+  filter: brightness(1.08);
+}
+button.btn.ghost {
+  background: var(--muted);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+button.btn.danger {
+  background: transparent;
+  color: var(--destructive);
+  border: 1px solid color-mix(in srgb, var(--destructive) 40%, transparent);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.wg-listrow .raw {
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+}
+.badge.ok {
+  color: var(--success);
+}
+
+.empty {
+  color: var(--fg-muted);
+  text-align: center;
+  padding: 40px 0;
+}
+
+.page-error {
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--destructive) 40%, transparent);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+/* A message that is not an error: the same banner, in the success colour. */
+.page-ok {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.status-foot {
+  position: fixed;
+  bottom: 16px;
+  right: 24px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.onboarding {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.onboarding-steps {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.5;
+}
+.onboarding-steps button {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.correct-input {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 6px;
+  resize: vertical;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.correct-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  height: calc(100vh - 170px);
+  min-height: 380px;
+}
+.notes-list {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.notes-list-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.notes-list-head input {
+  flex: 1;
+}
+.notes-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--foreground);
+  width: 100%;
+}
+.notes-item:hover {
+  background: var(--muted);
+}
+.notes-item.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.notes-item-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.notes-item-preview {
+  font-size: 12px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.notes-editor {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.notes-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.notes-title {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 4px 2px;
+}
+.notes-title:focus {
+  outline: none;
+  border-bottom: 1px solid var(--accent);
+}
+.notes-body {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px 14px;
+}
+.notes-body:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* The rendered note. */
+.notes-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px 14px;
+}
+.notes-preview h1,
+.notes-preview h2,
+.notes-preview h3 {
+  margin: 0.8em 0 0.4em;
+  line-height: 1.25;
+}
+.notes-preview h1:first-child,
+.notes-preview h2:first-child {
+  margin-top: 0;
+}
+.notes-preview p {
+  margin: 0.6em 0;
+}
+.notes-preview ul,
+.notes-preview ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+}
+.notes-preview code {
+  background: var(--background);
+  border-radius: 4px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.92em;
+  padding: 1px 4px;
+}
+.notes-preview pre {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: auto;
+  padding: 10px 12px;
+}
+.notes-preview pre code {
+  background: none;
+  padding: 0;
+}
+.notes-preview blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground, var(--muted));
+  margin: 0.6em 0;
+  padding-left: 12px;
+}
+.notes-preview a {
+  color: var(--accent);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.kpi {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+}
+.kpi-label {
+  font-size: 12px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  padding-top: 8px;
+}
+.bars .bar {
+  flex: 1;
+  min-width: 3px;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+  opacity: 0.85;
+}
+.bars .bar:hover {
+  opacity: 1;
+}
+.hbar-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+.hbar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.hbar-track {
+  background: var(--muted);
+  border-radius: 6px;
+  height: 10px;
+  overflow: hidden;
+}
+.hbar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 6px;
+}
+.hbar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.profile-headline {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.profile p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+.profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-milestones {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--foreground-secondary);
+  line-height: 1.6;
+}
+.tag {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.chat {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 16px;
+  height: calc(100vh - 170px);
+  min-height: 380px;
+}
+.chat-threads {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-thread-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+}
+.chat-thread-item.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.chat-thread-open {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--foreground);
+  cursor: pointer;
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-thread-del {
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 8px;
+}
+.chat-thread-del:hover {
+  color: var(--danger, #e5484d);
+}
+.chat-thread-del:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chat-thread-del:disabled:hover {
+  color: var(--fg-muted);
+}
+.chat-thread-search {
+  margin-bottom: 6px;
+}
+.chat-thread-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.chat-thread-rename-btn {
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 6px;
+}
+.chat-thread-rename-btn:hover {
+  color: var(--foreground);
+}
+.chat-main {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chat-messages {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg {
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.msg.user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.msg.assistant {
+  align-self: flex-start;
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+.msg.pending {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+/* A question that could not be sent. */
+.msg--failed {
+  border: 1px solid var(--danger, #f99ea9);
+}
+.msg-failed {
+  color: var(--danger, #f99ea9);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.msg-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.msg-copy {
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0;
+  opacity: 0.7;
+}
+.msg-copy:hover {
+  opacity: 1;
+}
+.cites {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cite {
+  font-size: 12px;
+  color: var(--fg-muted);
+  border-left: 2px solid var(--border);
+  padding-left: 8px;
+}
+.cite-idx {
+  color: var(--accent);
+  font-weight: 700;
+}
+.cite-snippet {
+  margin-top: 2px;
+}
+.cite--link {
+  cursor: pointer;
+}
+.cite--link:hover {
+  color: var(--foreground);
+}
+.cite--unused {
+  opacity: 0.7;
+  border-left-style: dashed;
+}
+
+/* The transform cards carry three actions, so they need a little more room
+   than the shared card grid gives them. */
+.wg-cards {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+/* The chat bubble renders a small Markdown subset. */
+.wg-md p {
+  margin: 0 0 8px;
+}
+.wg-md p:last-child {
+  margin-bottom: 0;
+}
+.wg-md ul,
+.wg-md ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.wg-md pre {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.wg-md code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.wg-md a {
+  color: var(--accent);
+}
+.wg-md .wg-md-heading {
+  font-weight: 700;
+  font-size: 1.05em;
+}
+.chat-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.chat-input-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.chat-input textarea {
+  flex: 1;
+  resize: none;
+  height: 56px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.chat-input textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.code-block {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: auto;
+  white-space: pre;
+  margin: 0 0 8px;
+}
+
+.scratch-body {
+  width: 100%;
+  min-height: 320px;
+  resize: vertical;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px 14px;
+}
+.scratch-body:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.policy-list {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px 10px;
+}
+.policy-list:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* --- Settings modal (2-pane) -------------------------------------------- */
+
+.wg-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 26, 26, 0.42);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: wg-fade-in 180ms ease both;
+}
+
+.wg-settings-modal {
+  position: relative;
+  display: flex;
+  width: 965px;
+  max-width: calc(100vw - 48px);
+  height: 635px;
+  max-height: calc(100vh - 48px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow:
+    0 20px 25px -5px rgba(26, 26, 26, 0.18),
+    0 8px 10px -6px rgba(26, 26, 26, 0.14);
+  animation: wg-pop-in 220ms var(--spring-easing, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.wg-settings-nav {
+  flex: 0 0 auto;
+  width: 224px;
+  padding: 16px 10px;
+  overflow-y: auto;
+  background: var(--background-secondary);
+  border-right: 1px solid var(--border);
+}
+.wg-settings-nav__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 16px;
+}
+.wg-settings-nav__group .wg-eyebrow {
+  padding: 4px 10px;
+}
+.wg-settings-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wg-settings-nav__item:hover {
+  background: var(--background-tertiary);
+  color: var(--foreground);
+}
+
+/* The count of setup steps a section still needs. */
+.wg-attention {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--destructive);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.wg-nav-item .wg-attention {
+  margin-left: 6px;
+}
+.wg-settings-nav__item.on {
+  background: var(--background-tertiary);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.wg-settings-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px 28px 48px;
+}
+
+.wg-settings-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: var(--background-tertiary);
+  color: var(--foreground-secondary);
+  cursor: pointer;
+  font-size: 13px;
+}
+.wg-settings-close:hover {
+  color: var(--foreground);
+}
+
+.wg-settings-content .card {
+  scroll-margin-top: 16px;
+}
+
+@keyframes wg-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wg-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wg-settings-backdrop,
+  .wg-settings-modal {
+    animation: none;
+  }
+}
+/* --- Confirm dialog ----------------------------------------------------- */
+
+.wg-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 26, 26, 0.4);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.wg-confirm {
+  width: 360px;
+  max-width: calc(100vw - 48px);
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 25px -5px rgba(26, 26, 26, 0.18);
+}
+.wg-confirm h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.wg-confirm p {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--foreground-secondary);
+}
+.wg-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* --- Accessibility ------------------------------------------------------ */
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* --- Achievements feed -------------------------------------------------- */
+
+.achievement {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.achievement:last-child {
+  border-bottom: none;
+}
+.achievement__badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 15px;
+  color: var(--foreground-tertiary);
+  background: var(--background-tertiary);
+}
+.achievement__badge.on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.achievement__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.achievement__bar {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--background-tertiary);
+  overflow: hidden;
+}
+.achievement__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 300ms var(--spring-easing, ease);
+}
+/* --- Titlebar controls, popovers, sidebar icons ------------------------- */
+
+.wg-iconbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground-secondary);
+  cursor: pointer;
+}
+.wg-iconbtn:hover {
+  background: var(--muted-hover);
+  color: var(--foreground);
+}
+.wg-badge-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--destructive);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wg-nav-item svg {
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+/* Collapsed: a narrow icon rail (labels hidden, icons centered). */
+.wg-app--collapsed .wg-body {
+  grid-template-columns: 60px 1fr;
+}
+.wg-app--collapsed .wg-sidebar {
+  padding: 4px 8px 12px;
+  overflow: visible;
+}
+.wg-app--collapsed .wg-nav-group {
+  align-items: center;
+  width: 100%;
+}
+.wg-app--collapsed .wg-sidebar .wg-eyebrow,
+.wg-app--collapsed .wg-trial,
+.wg-app--collapsed .wg-version {
+  display: none;
+}
+.wg-app--collapsed .wg-nav-item {
+  width: 40px;
+  margin: 0 auto;
+  padding: 8px 0;
+  justify-content: center;
+}
+.wg-app--collapsed .wg-nav-item.active::before {
+  display: none;
+}
+/* Keep the label in the accessibility tree (and out of the visual rail). */
+.wg-app--collapsed .wg-nav-item__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wg-pop-anchor {
+  position: relative;
+}
+.wg-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  width: 260px;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow:
+    0 20px 25px -5px rgba(26, 26, 26, 0.16),
+    0 8px 10px -6px rgba(26, 26, 26, 0.12);
+  animation: wg-pop-in 160ms var(--spring-easing, ease) both;
+}
+.wg-pop--wide {
+  width: 320px;
+}
+@keyframes wg-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.wg-pop__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+}
+.wg-pop__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--background-tertiary);
+  color: var(--foreground);
+}
+.wg-pop__name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.wg-pop__sub {
+  font-size: 11.5px;
+  color: var(--foreground-tertiary);
+}
+.wg-pop__sep {
+  height: 1px;
+  margin: 8px 0;
+  background: var(--border);
+}
+.wg-pop__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  color: var(--foreground-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wg-pop__item:hover {
+  background: var(--muted-hover);
+  color: var(--foreground);
+}
+.wg-pop__empty {
+  padding: 14px 8px;
+  text-align: center;
+}
+.wg-pop__empty-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.wg-pop__empty-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--foreground-tertiary);
+}
+.wg-pop__close {
+  width: 100%;
+  margin-top: 8px;
+}
+.wg-settings-nav__foot {
+  padding: 12px 10px 4px;
+  font-size: 11px;
+  color: var(--foreground-tertiary);
+}
+/* --- Dictation list head / search, trial card, transforms --------------- */
+
+.wg-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.wg-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground-tertiary);
+}
+.wg-search input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--foreground);
+  width: 170px;
+}
+.wg-dategroup__search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+}
+.wg-dategroup__search:hover {
+  background: var(--muted-hover);
+  color: var(--foreground);
+}
+.wg-dategroup__searchbox {
+  margin-bottom: 8px;
+}
+.wg-trial {
+  margin-top: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.wg-trial__title {
+  font-size: 13px;
+  font-weight: 650;
+}
+.wg-trial__body {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground-secondary);
+}
+.wg-trial .btn {
+  width: 100%;
+}
+.wg-tcard--new {
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+}
+/* --- Shortcuts ---------------------------------------------------------- */
+
+.shortcut-list {
+  margin-top: 4px;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-row:last-child {
+  border-bottom: none;
+}
+.shortcut-row__label {
+  min-width: 0;
+}
+.shortcut-row__label .k {
+  font-weight: 600;
+}
+.shortcut-row__label .d {
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+button.shortcut-input {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 132px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 13px;
+}
+button.shortcut-input:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+button.shortcut-input.recording {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+button.shortcut-input .d {
+  color: var(--fg-muted);
+}
+
+/* --- Model manager rows ------------------------------------------------- */
+
+.model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.model-row:last-child {
+  border-bottom: none;
+}
+.model-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.model-row__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.model-bar {
+  margin-top: 8px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--background-tertiary);
+  overflow: hidden;
+}
+.model-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 200ms var(--spring-easing, ease);
+}
+
+/* --- Dictation stats card (decorative artwork) -------------------------- */
+
+.wg-statcard {
+  position: relative;
+  overflow: hidden;
+}
+.wg-statcard__art {
+  position: absolute;
+  top: 50%;
+  right: -4%;
+  width: 70%;
+  height: auto;
+  transform: translateY(-50%);
+  opacity: 0.6;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 8%, #000 52%);
+  mask-image: linear-gradient(to right, transparent 8%, #000 52%);
+}
+.wg-statcard .wg-statblock {
+  position: relative;
+  z-index: 1;
+}
+
+/* --- Colour pass: metric ink + accents ---------------------------------- */
+
+/* Legacy buttons: accent CTAs get depth and a subtle press response. */
+button.btn {
+  box-shadow: var(--shadow-card);
+  transition: filter 120ms var(--spring-easing), transform 90ms var(--spring-easing);
+}
+button.btn:hover {
+  filter: brightness(1.07);
+}
+button.btn:active {
+  transform: translateY(0.5px) scale(0.985);
+}
+
+/* One hue per metric so dashboard numbers read as a small palette. */
+.kpi:nth-child(4n + 1) .kpi-value,
+.stat-row .stat:nth-child(4n + 1) .n {
+  color: var(--metric-1);
+}
+.kpi:nth-child(4n + 2) .kpi-value,
+.stat-row .stat:nth-child(4n + 2) .n {
+  color: var(--metric-2);
+}
+.kpi:nth-child(4n + 3) .kpi-value,
+.stat-row .stat:nth-child(4n + 3) .n {
+  color: var(--metric-3);
+}
+.kpi:nth-child(4n + 4) .kpi-value,
+.stat-row .stat:nth-child(4n + 4) .n {
+  color: var(--metric-4);
+}
+
+/* The Dictation stats card mirrors the illustration's palette. */
+.wg-statcard .wg-statblock__item:nth-child(1) .wg-statblock__value {
+  color: var(--metric-1);
+}
+.wg-statcard .wg-statblock__item:nth-child(2) .wg-statblock__value {
+  color: var(--metric-2);
+}
+.wg-statcard .wg-statblock__item:nth-child(3) .wg-statblock__value {
+  color: var(--metric-3);
+}
+
+/* Search field focus ring. */
+.wg-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Colour-coded status chips (legacy `.badge`). */
+.badge.ok {
+  border-color: color-mix(in srgb, var(--success) 32%, transparent);
+}
+.badge.info {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 13%, transparent);
+  border-color: color-mix(in srgb, var(--info) 32%, transparent);
+}
+.badge.warn {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 32%, transparent);
+}
+.badge.new {
+  color: var(--accent-2);
+  background: var(--tint-magenta);
+  border-color: color-mix(in srgb, var(--accent-2) 32%, transparent);
+}
+/* The meeting title acts as the selection for the detail pane. */
+.wg-linkbtn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wg-linkbtn:hover {
+  color: var(--accent);
+}
+
+.wg-detail-section {
+  margin: 14px 0;
+}
+.wg-detail-text {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: var(--foreground-secondary);
+}

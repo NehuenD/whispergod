@@ -1,0 +1,6 @@
+/* Full-screen coachmark/spotlight window. Layout lives in surfaces.css. */
+
+.wg-tour-root {
+  /* Ensure the tour window never shows scrollbars. */
+  overflow: hidden;
+}

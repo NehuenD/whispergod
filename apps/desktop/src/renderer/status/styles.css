@@ -1,0 +1,490 @@
+/* ---------------------------------------------------------------------------
+   Status bar (`status` window)
+   A translucent, blurred, vertically-stacked pill docked to the LEFT edge of
+   the screen and vertically centred, so it never covers the text field being
+   dictated into. The surrounding window is a 512x614 transparent panel that
+   hosts the pill plus its hover cards; it is click-through except while the
+   pointer is over an interactive region.
+--------------------------------------------------------------------------- */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:root {
+  --fb-surface: rgba(20, 19, 24, 0.86);
+  --fb-surface-solid: #14131a;
+  --fb-ink: #f4f3ee;
+  --fb-ink-dim: #b3b2ad;
+  --fb-hairline: rgba(255, 255, 255, 0.08);
+  --fb-signal: #ffbcf2;
+  --fb-fathom: #68bdb0;
+  --fb-glow: #ffa946;
+  --fb-pulse: #f99ea9;
+  --fb-flare: #f9a28e;
+  --spring-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --toast-easing: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fb-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  /* Keep the pill clear of the screen edge. */
+  --left-dock-w-shift: 12px;
+  padding-left: var(--left-dock-w-shift);
+  pointer-events: none;
+}
+
+.fb-root[data-state='hidden'] {
+  opacity: 0;
+  transform: translateX(-10px) scale(0.98);
+}
+
+.fb-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.fb-pill,
+.fb-card {
+  pointer-events: auto;
+}
+
+.fb-bubble {
+  pointer-events: none;
+}
+
+/* --- Pill --------------------------------------------------------------- */
+
+.fb-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 236px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--fb-surface);
+  color: var(--fb-ink);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.42),
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px var(--fb-hairline);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  animation: fb-rise 220ms var(--spring-easing) both;
+}
+
+@keyframes fb-rise {
+  from {
+    opacity: 0;
+    transform: translateX(-12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.fb-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+}
+
+.fb-label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fb-detail {
+  font-size: 12px;
+  color: var(--fb-ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.fb-timing {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--fb-ink-faint, var(--fb-ink-dim));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+/* --- Tone dot (shown when the waveform is hidden) ----------------------- */
+
+.fb-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fb-ink-dim);
+}
+.fb-dot--recording {
+  background: var(--fb-pulse);
+}
+.fb-dot--processing {
+  background: var(--fb-glow);
+  animation: fb-pulse 0.8s ease-in-out infinite;
+}
+.fb-dot--success {
+  background: var(--fb-fathom);
+}
+.fb-dot--warning {
+  background: var(--fb-glow);
+}
+.fb-dot--error {
+  background: var(--fb-flare);
+}
+
+@keyframes fb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.55;
+  }
+}
+
+/* --- Waveform ----------------------------------------------------------- */
+
+.fb-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+
+.fb-wave__bar {
+  width: var(--waveform-bar-width, 2px);
+  min-height: var(--waveform-bar-width, 2px);
+  height: 24px;
+  border-radius: 0.5px;
+  background: rgba(255, 255, 255, 0.4);
+  transform-origin: center;
+  will-change: transform;
+}
+
+.fb-wave--live .fb-wave__bar {
+  transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1)));
+  animation: fb-wave 1s infinite ease-in-out;
+}
+
+.fb-wave--idle .fb-wave__bar {
+  transform: scaleY(calc(var(--bar-height-scale, 1) * 0.34));
+}
+
+.fb-wave--processing .fb-wave__bar {
+  background: var(--fb-glow);
+  transform: scaleY(calc(var(--bar-height-scale, 1) * 0.6));
+  animation: fb-wave 1.6s infinite ease-in-out;
+}
+
+@keyframes fb-wave {
+  0% {
+    transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1) * 0.7));
+  }
+  20% {
+    transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1) * 1.2));
+  }
+  40% {
+    transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1) * 1.5));
+  }
+  80% {
+    transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1) * 1.1));
+  }
+  100% {
+    transform: scaleY(calc(var(--audio-scale, 1) * var(--bar-height-scale, 1) * 0.7));
+  }
+}
+
+/* Error/warning tinted waveforms. */
+.fb-root[data-state='error'] .fb-wave__bar,
+.fb-root[data-state='polish_failed'] .fb-wave__bar {
+  background: var(--fb-flare);
+}
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.fb-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fb-ink-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--spring-easing);
+}
+.fb-icon:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  transform: scale(1.06);
+}
+.fb-icon--stop {
+  background: rgba(249, 158, 169, 0.18);
+  color: var(--fb-pulse);
+}
+.fb-icon--stop:hover {
+  background: rgba(249, 158, 169, 0.3);
+  color: #fff;
+}
+/* The lock, when it is engaged. */
+.fb-icon--on {
+  background: rgba(255, 188, 242, 0.2);
+  color: var(--fb-signal);
+}
+
+.fb-action {
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(104, 189, 176, 0.18);
+  color: var(--fb-fathom);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.fb-action:hover {
+  background: rgba(104, 189, 176, 0.3);
+}
+
+:focus-visible {
+  outline: 2px solid var(--fb-signal);
+  outline-offset: 2px;
+}
+
+/* --- Bubble row (meetings + notetaker) ---------------------------------- */
+
+/* The contextual hint: its own row above the bubble. */
+.fb-nudge {
+  max-width: 320px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 19, 24, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px var(--fb-hairline);
+  color: var(--fb-ink-dim);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.fb-bubble {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(20, 19, 24, 0.6);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px var(--fb-hairline);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 160ms var(--toast-easing),
+    transform 160ms var(--toast-easing);
+}
+
+.fb-root[data-state='resting'] .fb-bubble,
+.fb-root[data-state='ready'] .fb-bubble,
+.fb-root[data-state='context-menu'] .fb-bubble,
+.fb-root:has(.fb-layer[data-visible='true']) .fb-bubble {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.fb-bubble__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--fb-ink-dim);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.fb-bubble__btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+/* --- Hover cards -------------------------------------------------------- */
+
+.fb-layer {
+  /* Out of flow, anchored to the RIGHT of the pill (the bar is left-docked, so
+     cards open sideways rather than upward where they would clip at the panel
+     edge) and vertically centred on the stage. */
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transform: translate(-8px, -50%);
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--toast-easing),
+    transform 160ms var(--toast-easing);
+}
+.fb-layer[data-visible='true'] {
+  opacity: 1;
+  transform: translate(0, -50%);
+  pointer-events: auto;
+}
+
+.fb-card {
+  width: 300px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--fb-surface-solid);
+  color: var(--fb-ink);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.45),
+    0 8px 10px -6px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px var(--fb-hairline);
+}
+
+.fb-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.fb-card__title {
+  font-size: 14px;
+  font-weight: 650;
+}
+.fb-card__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fb-ink-dim);
+  cursor: pointer;
+}
+.fb-card__close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.fb-card__body {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fb-ink-dim);
+  margin-bottom: 12px;
+}
+.fb-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.fb-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.fb-btn--ghost {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fb-ink);
+}
+.fb-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.fb-btn--primary {
+  background: var(--fb-ink);
+  color: var(--fb-surface-solid);
+}
+.fb-btn--primary:hover {
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-pill,
+  .fb-bubble,
+  .fb-layer,
+  .fb-icon,
+  .fb-dot--processing,
+  .fb-wave--live .fb-wave__bar,
+  .fb-wave--processing .fb-wave__bar {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.fb-card__badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-signal) 24%, transparent);
+  color: var(--fb-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}

@@ -1,0 +1,163 @@
+/* Dictation-in-place overlay: a compact pill anchored near the caret. */
+
+.ov-root {
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition: opacity 160ms var(--wg-toast), transform 200ms var(--wg-spring);
+  pointer-events: none;
+}
+.ov-root[data-visible='true'] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* The transparent regions of the overlay window must pass clicks through; only
+   the pill itself is interactive (the window fills a fixed 380x156 rect). */
+.ov-panel {
+  pointer-events: auto;
+}
+
+.ov-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--wg-surface);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px var(--wg-hairline);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+.ov-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ov-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--wg-ink-faint);
+}
+.ov-dot--listening {
+  background: var(--wg-pulse);
+  animation: ov-pulse 1.1s ease-in-out infinite;
+}
+.ov-dot--processing {
+  background: var(--wg-glow);
+  animation: ov-pulse 0.7s ease-in-out infinite;
+}
+.ov-dot--done {
+  background: var(--wg-fathom);
+}
+.ov-dot--error {
+  background: var(--wg-flare);
+}
+
+@keyframes ov-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+.ov-label {
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ov-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--wg-ink-dim);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.ov-icon:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.ov-icon--on {
+  background: rgba(255, 188, 242, 0.2);
+  color: var(--wg-accent);
+}
+
+.ov-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 2px;
+}
+.ov-wave__bar {
+  width: 2px;
+  height: 22px;
+  border-radius: 0.5px;
+  background: rgba(255, 255, 255, 0.35);
+  transform-origin: center;
+}
+.ov-wave--live .ov-wave__bar {
+  background: rgba(255, 255, 255, 0.5);
+  transform: scaleY(calc(var(--bar-height-scale, 1)));
+  animation: ov-wave 1s infinite ease-in-out;
+}
+@keyframes ov-wave {
+  0% {
+    transform: scaleY(calc(var(--bar-height-scale, 1) * 0.7));
+  }
+  40% {
+    transform: scaleY(calc(var(--bar-height-scale, 1) * 1.5));
+  }
+  80% {
+    transform: scaleY(calc(var(--bar-height-scale, 1) * 1.05));
+  }
+  100% {
+    transform: scaleY(calc(var(--bar-height-scale, 1) * 0.7));
+  }
+}
+
+.ov-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--wg-ink);
+  max-height: 54px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.ov-text--hint {
+  color: var(--wg-ink-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-root,
+  .ov-dot--listening,
+  .ov-dot--processing,
+  .ov-wave--live .ov-wave__bar {
+    animation: none !important;
+    transition: none !important;
+  }
+}

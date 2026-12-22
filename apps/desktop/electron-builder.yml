@@ -1,0 +1,58 @@
+appId: com.whispergod.desktop
+productName: whispergod
+copyright: Copyright © 2026 whispergod
+directories:
+  output: dist
+# The main/preload bundles only require `electron` (verified), so no
+# node_modules are shipped; the helper and MCP server come from extraResources.
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/**/*'
+extraResources:
+  # Self-contained publish (default): the helper needs no .NET runtime on the
+  # target machine. Use `npm run helper:publish:fdd` for a small,
+  # framework-dependent build instead.
+  - from: ../helper/publish
+    to: helper
+  # The compiled MCP server is ESM; Node resolves module type from the nearest
+  # package.json, so ship the one that declares "type": "module".
+  - from: ../mcp/dist
+    to: mcp/dist
+  - from: ../mcp/package.json
+    to: mcp/package.json
+  - from: resources/icon.png
+    to: icon.png
+  - from: resources/icon.ico
+    to: icon.ico
+win:
+  # nsis = installer; portable = single runnable .exe; zip = zipped unpacked app.
+  target:
+    - nsis
+    - portable
+    - zip
+  icon: resources/icon.ico
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # Per-user install; never require elevation.
+  requestedExecutionLevel: asInvoker
+  legalTrademarks: ''
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: whispergod
+  # Put the shortcut at the top level of the Start menu, not in a folder.
+  menuCategory: false
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  installerHeaderIcon: resources/icon.ico
+  runAfterFinish: true
+  # Keep the user's local data (history, dictionary, meetings, settings) on
+  # uninstall; only the program files are removed.
+  deleteAppDataOnUninstall: false
+  artifactName: ${productName}-${version}-setup.${ext}
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}

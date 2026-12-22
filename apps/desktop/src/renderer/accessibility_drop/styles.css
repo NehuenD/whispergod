@@ -1,0 +1,16 @@
+/* Floating permission widget. Base layout lives in surfaces.css. */
+
+.wg-a11y[data-visible='false'] {
+  opacity: 0;
+}
+
+.wg-a11y__title,
+.wg-a11y__body {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wg-a11y__body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}

@@ -1,0 +1,305 @@
+/* ---------------------------------------------------------------------------
+   Shared surface primitives for the secondary windows:
+   overlay, contextMenu, feature_tour, accessibility_drop.
+
+   These windows are transparent, frameless and always-on-top, so the styling
+   here is intentionally self-contained (fixed dark surface, no theme switch) and
+   mirrors the status bar's material: translucent, blurred, inner hairline.
+--------------------------------------------------------------------------- */
+
+:root {
+  --wg-surface: rgba(20, 19, 24, 0.9);
+  --wg-surface-solid: #14131a;
+  --wg-elevated: #1c1b23;
+  --wg-ink: #f4f3ee;
+  --wg-ink-dim: #b3b2ad;
+  --wg-ink-faint: #86867f;
+  --wg-hairline: rgba(255, 255, 255, 0.08);
+  --wg-hairline-strong: rgba(255, 255, 255, 0.14);
+  --wg-accent: #ffbcf2;
+  --wg-fathom: #68bdb0;
+  --wg-glow: #ffa946;
+  --wg-pulse: #f99ea9;
+  --wg-flare: #f9a28e;
+  --wg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --wg-toast: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  color: var(--wg-ink);
+}
+
+/* --- Panel -------------------------------------------------------------- */
+
+.wg-panel {
+  border-radius: 16px;
+  background: var(--wg-surface);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.45),
+    0 8px 10px -6px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px var(--wg-hairline);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.wg-sbtn {
+  border: none;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 140ms var(--wg-spring);
+}
+.wg-sbtn--ghost {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--wg-ink);
+}
+.wg-sbtn--ghost:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.wg-sbtn--primary {
+  background: var(--wg-ink);
+  color: var(--wg-surface-solid);
+}
+.wg-sbtn--primary:hover {
+  background: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--wg-accent);
+  outline-offset: 2px;
+}
+
+/* --- Menu --------------------------------------------------------------- */
+
+.wg-menu {
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--wg-surface-solid);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.5),
+    0 8px 10px -6px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px var(--wg-hairline);
+  animation: wg-menu-in 140ms var(--wg-spring) both;
+}
+
+@keyframes wg-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wg-menu__label {
+  padding: 6px 10px 2px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wg-ink-faint);
+}
+
+.wg-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wg-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wg-menu__item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.wg-menu__item:disabled {
+  color: var(--wg-ink-faint);
+  cursor: default;
+}
+.wg-menu__sep {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--wg-hairline);
+}
+
+/* --- Coachmark / tour --------------------------------------------------- */
+
+.wg-tour-root {
+  position: fixed;
+  inset: 0;
+}
+
+.wg-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 7, 10, 0.62);
+  transition: clip-path 220ms var(--wg-spring);
+}
+
+.wg-tour-ring {
+  position: absolute;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 3px var(--wg-accent),
+    0 0 0 9999px rgba(8, 7, 10, 0.62);
+  transition: all 220ms var(--wg-spring);
+  pointer-events: none;
+}
+
+.wg-coach {
+  position: absolute;
+  width: 320px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--wg-surface-solid);
+  color: var(--wg-ink);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.5),
+    0 8px 10px -6px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px var(--wg-hairline);
+  animation: wg-coach-in 200ms var(--wg-spring) both;
+}
+
+@keyframes wg-coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wg-coach__title {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.wg-coach__body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--wg-ink-dim);
+  margin-bottom: 14px;
+}
+.wg-coach__keys {
+  font-size: 11px;
+  color: var(--wg-ink-dim);
+  opacity: 0.8;
+  margin: -8px 0 12px;
+}
+.wg-coach__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wg-coach__dots {
+  display: flex;
+  gap: 5px;
+}
+.wg-coach__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+.wg-coach__dot--on {
+  background: var(--wg-accent);
+}
+.wg-coach__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* --- Accessibility drop widget ------------------------------------------ */
+
+.wg-a11y {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--wg-surface);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.45),
+    0 8px 10px -6px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px var(--wg-hairline);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  -webkit-app-region: drag;
+}
+
+.wg-a11y__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(255, 188, 242, 0.16);
+  color: var(--wg-accent);
+}
+
+.wg-a11y__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wg-a11y__title {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.wg-a11y__body {
+  font-size: 12px;
+  color: var(--wg-ink-dim);
+  margin-top: 2px;
+}
+
+.wg-a11y__actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wg-menu,
+  .wg-coach,
+  .wg-tour-dim,
+  .wg-tour-ring {
+    animation: none !important;
+    transition: none !important;
+  }
+}

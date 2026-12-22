@@ -1,0 +1,272 @@
+/* ---------------------------------------------------------------------------
+   Screen Lens (`lens` window)
+   A small frameless, transparent window that answers questions about what is
+   on the screen. It shares the status bar's material — translucent, blurred,
+   inner hairline — and the shared surface primitives (`wg-sbtn`, `wg-panel`).
+   --------------------------------------------------------------------------- */
+
+.ln-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--wg-surface);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.45),
+    0 8px 10px -6px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px var(--wg-hairline);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  color: var(--wg-ink);
+}
+
+/* --- Titlebar ------------------------------------------------------------ */
+
+.ln-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 14px;
+  background: var(--wg-elevated);
+  border-bottom: 1px solid var(--wg-hairline);
+  -webkit-app-region: drag;
+}
+
+.ln-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--wg-ink);
+}
+
+.ln-titlebar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.ln-recapture {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.ln-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wg-ink-dim);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.ln-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* --- Captured context ---------------------------------------------------- */
+
+.ln-context {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--wg-hairline);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ln-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.ln-ctx__row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.ln-ctx__label {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wg-ink-faint);
+}
+
+.ln-ctx__value {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--wg-ink);
+  overflow-wrap: anywhere;
+}
+
+.ln-ctx__value--text {
+  white-space: pre-wrap;
+  max-height: 88px;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ln-ctx__none {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--wg-ink-dim);
+}
+.ln-ctx__none strong {
+  color: var(--wg-ink);
+  font-size: 13px;
+}
+
+.ln-notice {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--wg-flare);
+}
+
+/* --- Transcript ---------------------------------------------------------- */
+
+.ln-transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ln-hint {
+  margin: auto;
+  font-size: 12.5px;
+  color: var(--wg-ink-faint);
+  text-align: center;
+}
+
+.ln-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ln-turn__question {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wg-ink-dim);
+  overflow-wrap: anywhere;
+}
+
+.ln-turn__answer {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--wg-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ln-turn__answer--pending {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wg-ink-dim);
+}
+
+.ln-turn__error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--wg-flare);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ln-spinner {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--wg-accent);
+  animation: ln-spin 700ms linear infinite;
+}
+
+@keyframes ln-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Ask box ------------------------------------------------------------- */
+
+.ln-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--wg-hairline);
+  background: var(--wg-elevated);
+}
+
+.ln-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 34px;
+  max-height: 120px;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--wg-hairline-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--wg-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ln-input::placeholder {
+  color: var(--wg-ink-faint);
+}
+.ln-input:focus {
+  border-color: var(--wg-accent);
+}
+
+.ln-send {
+  flex: 0 0 auto;
+  height: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ln-spinner {
+    animation: none;
+  }
+}

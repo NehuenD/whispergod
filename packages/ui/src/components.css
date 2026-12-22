@@ -1,0 +1,985 @@
+/* whispergod UI primitives. Reference only semantic tokens. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  color: var(--foreground);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Buttons ----------------------------------------------------------- */
+.wg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transition: background 120ms var(--spring-easing), opacity 120ms var(--spring-easing),
+    transform 90ms var(--spring-easing), box-shadow 140ms var(--spring-easing);
+}
+.wg-btn:hover {
+  opacity: 0.9;
+}
+.wg-btn:active {
+  transform: translateY(0.5px) scale(0.985);
+}
+.wg-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.wg-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.wg-btn--ghost {
+  background: transparent;
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.wg-btn--ghost:hover {
+  background: var(--muted-hover);
+  opacity: 1;
+}
+.wg-btn--subtle {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.wg-btn--accent {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.wg-btn--danger {
+  background: transparent;
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
+}
+.wg-btn--danger:hover {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  opacity: 1;
+}
+.wg-btn--pill {
+  border-radius: var(--radius-pill);
+}
+.wg-btn--icon {
+  width: 32px;
+  padding: 0;
+}
+
+/* ---- Card -------------------------------------------------------------- */
+.wg-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  box-shadow: var(--shadow-card);
+}
+.wg-card + .wg-card {
+  margin-top: 12px;
+}
+.wg-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.wg-card h2,
+.wg-card h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+/* ---- Eyebrow / section header ----------------------------------------- */
+.wg-eyebrow {
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--foreground-tertiary);
+}
+
+/* ---- Switch ------------------------------------------------------------ */
+.wg-switch {
+  position: relative;
+  display: inline-flex;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: background 140ms var(--spring-easing);
+}
+.wg-switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.wg-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pure-white);
+  transition: transform 140ms var(--spring-easing);
+}
+.wg-switch[aria-checked='true']::after {
+  transform: translateX(16px);
+}
+.wg-switch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- Tabs (underline) -------------------------------------------------- */
+.wg-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.wg-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+  transition: color 140ms var(--spring-easing);
+}
+.wg-tab:hover {
+  color: var(--foreground);
+}
+.wg-tab[aria-selected='true'] {
+  color: var(--foreground);
+  border-bottom-color: var(--accent);
+}
+
+/* ---- Keycap ------------------------------------------------------------ */
+.wg-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--keycap-bg);
+  border: 1px solid var(--keycap-edge);
+  box-shadow: 0 1px 0 var(--keycap-drop);
+  color: var(--keycap-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---- Badge / pill ------------------------------------------------------ */
+.wg-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  color: var(--foreground-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.wg-badge--ok {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+.wg-badge--accent {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.wg-badge--info {
+  background: color-mix(in srgb, var(--info) 15%, transparent);
+  color: var(--info);
+}
+.wg-badge--warn {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+.wg-badge--new {
+  background: var(--tint-magenta);
+  color: var(--accent-2);
+}
+
+/* ---- Field ------------------------------------------------------------- */
+.wg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.wg-field > span {
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--foreground-tertiary);
+}
+.wg-input,
+.wg-field input,
+.wg-field select,
+.wg-field textarea {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+}
+.wg-input:focus,
+.wg-field input:focus,
+.wg-field select:focus,
+.wg-field textarea:focus {
+  outline: none;
+  border-color: var(--ring);
+}
+
+/* ---- Shell ------------------------------------------------------------- */
+.wg-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 12px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.wg-titlebar button,
+.wg-titlebar a {
+  -webkit-app-region: no-drag;
+}
+.wg-winbtn {
+  width: 40px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+  border-radius: var(--radius-control);
+}
+.wg-winbtn:hover {
+  background: var(--muted-hover);
+  color: var(--foreground);
+}
+.wg-winbtn--close:hover {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+/* ---- Promo banner ------------------------------------------------------ */
+.wg-promo {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--brand-500) 55%, transparent) 0%, transparent 60%),
+    linear-gradient(135deg, var(--ink-950), var(--ink-800));
+  color: var(--paper-50);
+}
+.wg-promo__title {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 500;
+}
+.wg-promo__title em {
+  font-style: italic;
+  color: var(--brand-200);
+}
+.wg-promo__sub {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+.wg-promo__cta {
+  margin-top: 14px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--pure-white);
+  color: var(--ink-950);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.wg-promo__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.wg-promo__actions .wg-promo__cta {
+  margin-top: 0;
+}
+.wg-promo__cta--ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--paper-50);
+}
+.wg-promo__icons {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* ---- Stat block -------------------------------------------------------- */
+.wg-statblock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wg-statblock__value {
+  font-size: 20px;
+  font-weight: 700;
+}
+.wg-statblock__label {
+  font-size: 12px;
+  color: var(--foreground-tertiary);
+}
+
+/* ---- Section header / date group -------------------------------------- */
+.wg-sectionheader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 8px;
+}
+.wg-dategroup__rows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--card);
+}
+
+/* ---- List row ---------------------------------------------------------- */
+.wg-listrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.wg-listrow:last-child {
+  border-bottom: none;
+}
+.wg-listrow:hover {
+  background: var(--muted-hover);
+}
+.wg-listrow__title {
+  font-size: 14px;
+  font-weight: 550;
+}
+.wg-listrow__meta {
+  font-size: 12px;
+  color: var(--foreground-tertiary);
+  margin-top: 2px;
+}
+.wg-listrow__actions {
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 120ms var(--spring-easing);
+}
+.wg-listrow:hover .wg-listrow__actions,
+.wg-listrow:focus-within .wg-listrow__actions {
+  opacity: 1;
+}
+
+/* ---- Gauge ------------------------------------------------------------- */
+.wg-gauge__value {
+  fill: var(--foreground);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ---- Heatmap ----------------------------------------------------------- */
+.wg-heatmap {
+  display: grid;
+  grid-template-columns: repeat(7, 12px);
+  grid-auto-rows: 12px;
+  gap: 3px;
+}
+.wg-heatmap__cell {
+  border-radius: 3px;
+  background: var(--muted);
+}
+.wg-heatmap__cell.l0 {
+  background: var(--muted);
+}
+.wg-heatmap__cell.l1 {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.wg-heatmap__cell.l2 {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.wg-heatmap__cell.l3 {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.wg-heatmap__cell.l4 {
+  background: var(--accent);
+}
+
+/* ---- Empty state ------------------------------------------------------- */
+.wg-empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--foreground-tertiary);
+}
+.wg-empty__title {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.wg-empty__hint {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.wg-empty__actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---- Skeleton ---------------------------------------------------------- */
+.wg-skeleton-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+.wg-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--muted) 25%,
+    color-mix(in srgb, var(--muted) 55%, var(--card)) 37%,
+    var(--muted) 63%
+  );
+  background-size: 400% 100%;
+  animation: wg-shimmer 1.4s ease infinite;
+}
+.wg-skeleton--line {
+  height: 12px;
+}
+@keyframes wg-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wg-skeleton {
+    animation: none;
+  }
+}
+
+/* ---- Split pane -------------------------------------------------------- */
+.wg-split {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 20px;
+  align-items: start;
+}
+.wg-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---- Dismissible hero -------------------------------------------------- */
+.wg-hero {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 55%),
+    var(--card);
+}
+.wg-hero__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border: none;
+  background: none;
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+  font-size: 12px;
+}
+.wg-hero__title {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+}
+.wg-hero__title em {
+  font-style: italic;
+  color: var(--accent);
+}
+.wg-hero__body {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--foreground-secondary);
+  max-width: 60ch;
+}
+.wg-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.wg-chip {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--foreground-tertiary);
+}
+.wg-hero__cta {
+  margin-top: 14px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+/* ---- Transform cards --------------------------------------------------- */
+.wg-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.wg-tcard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wg-tcard__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.wg-tcard__sub {
+  font-size: 12px;
+  color: var(--foreground-tertiary);
+}
+/* The row of actions on a transform card. */
+.wg-tcard__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.wg-tcard__actions .btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.wg-tcard--new {
+  border-style: dashed;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--foreground-tertiary);
+}
+
+/* --- Toasts ------------------------------------------------------------- */
+
+.wg-toaster {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 340px;
+  max-width: calc(100vw - 36px);
+  pointer-events: none;
+}
+
+.wg-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 20px 25px -5px rgba(26, 26, 26, 0.14),
+    0 8px 10px -6px rgba(26, 26, 26, 0.12);
+  animation: wg-toast-in 260ms var(--toast-easing, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes wg-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wg-toast__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--background-tertiary);
+}
+.wg-toast--success .wg-toast__icon {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+.wg-toast--error .wg-toast__icon {
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+}
+
+.wg-toast__spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-top-color: var(--accent);
+  animation: wg-spin 700ms linear infinite;
+}
+@keyframes wg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wg-toast__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wg-toast__title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.wg-toast__detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+  word-break: break-word;
+}
+.wg-toast__close {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 6px;
+}
+.wg-toast__close:hover {
+  background: var(--background-tertiary);
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wg-toast {
+    animation: none;
+  }
+  .wg-toast__spinner {
+    animation: none;
+  }
+}
+/* ---- Primitives -------------------------------------------------------- */
+.wg-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.wg-tooltip-target {
+  display: inline-flex;
+  outline: none;
+}
+.wg-tooltip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 5px 9px;
+  border-radius: var(--radius-control);
+  background: var(--ink-950);
+  color: var(--paper-50);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wg-tooltip--top {
+  bottom: calc(100% + 6px);
+}
+.wg-tooltip--bottom {
+  top: calc(100% + 6px);
+}
+
+.wg-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-weight: 600;
+  line-height: 1;
+}
+.wg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wg-progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--background-tertiary);
+}
+.wg-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 160ms ease-out;
+}
+
+.wg-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background-secondary);
+}
+.wg-segmented__item {
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.wg-segmented__item.is-on {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgba(26, 26, 26, 0.08);
+}
+
+.wg-divider {
+  height: 1px;
+  background: var(--border);
+  border: none;
+  margin: 12px 0;
+}
+.wg-divider--vertical {
+  width: 1px;
+  height: auto;
+  align-self: stretch;
+  margin: 0 12px;
+}
+
+.wg-scrollshadow {
+  overflow: hidden;
+  position: relative;
+}
+.wg-scrollshadow__inner {
+  overflow: auto;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+
+.wg-mediatile {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+.wg-mediatile img {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+.wg-mediatile figcaption {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+}
+
+.wg-mention {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-size: 0.92em;
+  font-weight: 600;
+}
+
+.wg-pageheader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.wg-pageheader__title {
+  margin: 0;
+  font-size: var(--text-h1);
+}
+.wg-pageheader__sub {
+  margin-top: 4px;
+  color: var(--foreground-secondary);
+}
+.wg-pageheader__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wg-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--wg-rail-w, 320px);
+  gap: 20px;
+  align-items: start;
+}
+.wg-split__main {
+  min-width: 0;
+}
+.wg-rail {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+@media (max-width: 900px) {
+  .wg-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.wg-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.wg-shell__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.wg-shell__sidebar {
+  overflow: auto;
+}
+.wg-shell__content {
+  overflow: auto;
+  padding: 20px;
+}
+
+.wg-vlist {
+  overflow: auto;
+  position: relative;
+}
+.wg-settingsrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.wg-settingsrow__title {
+  font-weight: 600;
+}
+.wg-settingsrow__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+}
+.wg-settingsrow__value {
+  color: var(--foreground-secondary);
+  font-size: 13px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.wg-settingsrow__control {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+}
+.wg-settingsrow__control .wg-field {
+  margin-bottom: 0;
+}
+.wg-applogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wg-applogo__word {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.wg-applogo__word span {
+  color: var(--accent);
+}

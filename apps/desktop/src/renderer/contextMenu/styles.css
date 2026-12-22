@@ -1,0 +1,12 @@
+/* Full-screen transparent window that hosts the click-anchored selection menu. */
+
+.cm-root {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.cm-root .wg-menu {
+  position: absolute;
+  overflow-y: auto;
+}

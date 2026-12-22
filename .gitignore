@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+out/
+build/
+*.tsbuildinfo
+apps/desktop/.electron-vite/
+
+# .NET helper build output
+apps/helper/bin/
+apps/helper/obj/
+apps/helper/publish/
+
+# runtime data (never commit)
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.log
+data/
+logs/
+recordings/
+models/
+
+# env / secrets
+.env
+.env.local
+*.local
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

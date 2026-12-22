@@ -1,0 +1,47 @@
+{
+  "name": "whispergod",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Local-first, voice-first writing layer for the desktop.",
+  "homepage": "https://github.com/NehuenD/whispergod#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NehuenD/whispergod.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NehuenD/whispergod/issues"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test packages/core/test/*.test.ts packages/prompt/test/*.test.ts packages/providers/test/*.test.ts apps/mcp/test/*.test.ts",
+    "decisions:smoke": "tsx scripts/decisions-smoke.ts",
+    "learn:benchmark": "tsx scripts/learn-benchmark.ts",
+    "perf:benchmark": "node --expose-gc --import tsx scripts/perf-benchmark.ts",
+    "perf:cleanup": "tsx scripts/perf-cleanup-latency.ts",
+    "perf:memory:joined": "node --expose-gc --import tsx scripts/perf-memory-peak.ts joined",
+    "perf:memory:chunks": "node --expose-gc --import tsx scripts/perf-memory-peak.ts chunks",
+    "perf:dictation": "node scripts/perf-scripted-dictation.mjs",
+    "perf:app-memory:chunks": "node scripts/perf-app-memory.mjs chunks",
+    "perf:app-memory:joined": "node scripts/perf-app-memory.mjs joined",
+    "helper:build": "dotnet build apps/helper/WhisperGodHelper.csproj -c Debug -v minimal",
+    "helper:publish": "node -e \"require('fs').rmSync('apps/helper/publish',{recursive:true,force:true})\" && dotnet publish apps/helper/WhisperGodHelper.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -o apps/helper/publish",
+    "helper:publish:fdd": "node -e \"require('fs').rmSync('apps/helper/publish',{recursive:true,force:true})\" && dotnet publish apps/helper/WhisperGodHelper.csproj -c Release -r win-x64 --self-contained false -o apps/helper/publish",
+    "build:mcp": "tsc -p apps/mcp/tsconfig.json",
+    "dev": "node scripts/run.mjs dev",
+    "build": "npm run build -w @whispergod/desktop",
+    "smoke": "node scripts/run.mjs smoke",
+    "package": "npm run helper:publish && npm run build:mcp && npm run package -w @whispergod/desktop"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

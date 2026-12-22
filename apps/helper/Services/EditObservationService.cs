@@ -23,6 +23,7 @@ internal sealed class EditObservationService : IDisposable
     private const int MaxTextLength = 20000;
     private const double MaxDistance = 0.9;
     private const double SingleAnchorRecoveryMaxDistance = 0.55;
+    private const string FlushReason = "next_dictation_started";
 
     private readonly Func<long> _keystrokes;
     private readonly Func<string> _lastKeystroke;
@@ -88,8 +89,11 @@ internal sealed class EditObservationService : IDisposable
         lock (_gate)
         {
             if (_current == null) return Task.CompletedTask;
-            _current.CancelReason ??= "next_dictation_started";
-            _cancelEvent.Set();
+            if (!_current.Completing)
+            {
+                _current.CancelReason ??= FlushReason;
+                _cancelEvent.Set();
+            }
             return _current.Published.Task;
         }
     }
@@ -128,8 +132,11 @@ internal sealed class EditObservationService : IDisposable
                 current.Published.TrySetResult();
                 return;
             }
-            current.CancelReason ??= reason;
-            _cancelEvent.Set();
+            if (!current.Completing)
+            {
+                current.CancelReason ??= reason;
+                _cancelEvent.Set();
+            }
         }
         // Bounded wait so a session blocked in a UIA call does not pile up.
         current.Published.Task.Wait(500);
@@ -196,7 +203,7 @@ internal sealed class EditObservationService : IDisposable
             string? identity = first.Identity;
             targetElement = first.Element;
 
-            if (session.CancelReason is { } stopped && !session.FlushRequested)
+            if (session.CancelReason is { } stopped && stopped != FlushReason)
             {
                 reason = stopped;
             }
@@ -229,9 +236,9 @@ internal sealed class EditObservationService : IDisposable
 
             while (anchored && anchor != null)
             {
-                if (!session.FlushRequested)
+                if (ShouldStopWaiting(session, Environment.TickCount64 >= deadline, out bool finalRead)) break;
+                if (!finalRead)
                 {
-                    if (session.CancelReason != null || Environment.TickCount64 >= deadline) break;
                     int remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 1, waitSliceMs);
                     int signaled = WaitHandle.WaitAny(waitHandles, remaining);
                     if (signaled == 1)
@@ -240,9 +247,8 @@ internal sealed class EditObservationService : IDisposable
                         _cancelEvent.Wait(DebounceMs);
                         _uiaWake.Reset();
                     }
+                    if (ShouldStopWaiting(session, false, out finalRead)) break;
                 }
-                bool finalRead = session.FlushRequested;
-                if (session.CancelReason != null && !finalRead) break;
 
                 endLastKeystroke = _lastKeystroke();
                 var snap = uia.ReadObservationSnapshot();
@@ -335,12 +341,16 @@ internal sealed class EditObservationService : IDisposable
                 }
                 if (finalRead) break;
             }
-
-            if (reason == "observation_window_elapsed" && session.CancelReason is { } ended) reason = ended;
         }
         catch
         {
             reason = "internal_error";
+        }
+
+        lock (_gate)
+        {
+            session.Completing = true;
+            if (reason == "observation_window_elapsed" && session.CancelReason is { } ended) reason = ended;
         }
 
         double? distance = anchored && lastSpan != null
@@ -361,6 +371,17 @@ internal sealed class EditObservationService : IDisposable
         // Unhook UIA listeners after emitting so external COM shutdown never delays
         // event delivery back to the desktop coordinator.
         DetachUiaHandlers(targetElement, focusHandler, textHandler, selHandler);
+    }
+
+    private bool ShouldStopWaiting(Session session, bool expired, out bool finalRead)
+    {
+        lock (_gate)
+        {
+            string? cancellation = session.CancelReason;
+            finalRead = cancellation == FlushReason;
+            if (cancellation != null || expired) session.Completing = true;
+            return !finalRead && session.Completing;
+        }
     }
 
     private static bool IsExternalPaste(string contents, AnchorContext anchor, SpanEvaluation eval, string lastKeystroke)
@@ -897,7 +918,8 @@ internal sealed class EditObservationService : IDisposable
     private sealed class Session
     {
         public volatile string? CancelReason;
-        public bool FlushRequested => CancelReason == "next_dictation_started";
+        public bool FlushRequested => CancelReason == FlushReason;
+        public bool Completing;
         public TaskCompletionSource Published { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

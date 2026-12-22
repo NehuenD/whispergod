@@ -61,8 +61,10 @@ function Invoke-Helper($method, $params = @{}) {
     return $reply.result
 }
 
-function Assert-Flushed($pasteId, $expected, $text, $reason) {
-    Invoke-Helper startEditObservation @{ pasteId = $pasteId; expectedText = $expected; windowMs = 60000 } | Out-Null
+function Assert-Flushed($pasteId, $expected, $text, $reason, [switch]$AlreadyObserving) {
+    if (!$AlreadyObserving) {
+        Invoke-Helper startEditObservation @{ pasteId = $pasteId; expectedText = $expected; windowMs = 60000 } | Out-Null
+    }
     Invoke-Helper flushEditObservation | Out-Null
     $matched = @($script:events | Where-Object { $_.pasteId -eq $pasteId })
     if ($matched.Count -ne 1 -or $matched[0].editedText -cne $text -or $matched[0].endReason -ne $reason) {
@@ -106,6 +108,13 @@ try {
         $field.Text = $scenario.prefix + $scenario.corrected
         Assert-Flushed $scenario.id $before $scenario.corrected 'next_dictation_started'
     }
+
+    $field.Clear()
+    $paste = Invoke-Helper pasteText @{ pasteId = 'active-flush'; text = $before; restoreClipboard = $true }
+    if (!$paste.verified) { throw 'Actual paste failed for active flush' }
+    Invoke-Helper startEditObservation @{ pasteId = 'active-flush'; expectedText = $before; windowMs = 60000; pollMs = 60000 } | Out-Null
+    $field.Text = $after
+    Assert-Flushed 'active-flush' $before $after 'next_dictation_started' -AlreadyObserving
 
     $field.Text = $before
     $field.ReadOnly = $true

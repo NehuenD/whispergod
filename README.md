@@ -52,6 +52,8 @@ npm run package        # publish helper + MCP + Windows installers (apps/desktop
 - [Architecture Decisions](docs/DECISIONS.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
+WhisperGod is free to use. If you'd like to support development, you can leave an optional tip on [Ko-fi](https://ko-fi.com/nehuend).
+
 ## License
 
 [MIT](LICENSE)

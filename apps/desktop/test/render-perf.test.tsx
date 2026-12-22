@@ -964,6 +964,36 @@ test('Task add-input keystroke re-renders no row and commits once', async () => 
   await act(async () => { root.unmount(); });
 });
 
+test('Completed task titles use muted foreground and keep their strikethrough', async () => {
+  const env = setupDomEnv();
+  const todos = todoRows(2);
+  env.api.listTodos = async () => todos;
+  const { App: HubApp } = await import('../src/renderer/hub/App.js');
+  const container = env.doc.createElement('div');
+  const root = createRoot(container as unknown as Element);
+  try {
+    await act(async () => {
+      root.render(React.createElement(HubApp));
+    });
+    await flush();
+    const tasksTab = container.querySelector('[data-testid="sidebar-item-Tasks"]');
+    assert.ok(tasksTab);
+    await click(tasksTab);
+    await flush();
+    const titles = container.querySelectorAll('span');
+    const done = titles.find((node) => node.getAttribute('title') === todos[0].title);
+    const open = titles.find((node) => node.getAttribute('title') === todos[1].title);
+    assert.ok(done);
+    assert.ok(open);
+    assert.equal(done.style.color, 'var(--muted-foreground)');
+    assert.equal(done.style.textDecoration, 'line-through');
+    assert.equal(open.style.color, 'var(--foreground)');
+    assert.equal(open.style.textDecoration, 'none');
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+});
+
 test('Settings field keystroke commits once and stays bounded', async () => {
   const env = setupDomEnv();
   const base = structuredClone(DEFAULT_SETTINGS) as Settings & { asr: { provider: string } };

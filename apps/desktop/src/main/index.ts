@@ -491,6 +491,7 @@ async function pasteLastTranscript(): Promise<void> {
       return;
     }
   }
+  if (!lastTranscript) return;
   try {
     await insertText(lastTranscript);
   } catch (err) {
@@ -871,6 +872,7 @@ function auditExport(): { path: string; count: number } {
  */
 function eraseLocalData(): { erased: boolean } {
   db.wipe();
+  lastTranscript = null;
   // The meeting recordings on disk.
   let recordings: string[] = [];
   try {

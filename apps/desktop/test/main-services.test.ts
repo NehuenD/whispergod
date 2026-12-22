@@ -1098,6 +1098,66 @@ test('DictationController overlaps focus capture with ASR and still enforces pas
   }
 });
 
+test('DictationController never starts ASR when paste-time focus is blocked during observation flush', async () => {
+  const db = new Db(':memory:');
+  try {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    settings.policy.blockAppsEnabled = true;
+    settings.policy.blockApps = ['Private Editor'];
+    let releaseFlush!: () => void;
+    const flush = new Promise<void>((resolve) => { releaseFlush = resolve; });
+    let focusCalls = 0;
+    let asrCalls = 0;
+    let pasteCalls = 0;
+    let outcome: string | undefined;
+    const ctrl = new DictationController({
+      db,
+      state: new DictationStateMachine(),
+      getSettings: () => settings,
+      getAsr: () => ({
+        id: 'openai-compatible',
+        model: 'test',
+        endpoint: 'https://example.test',
+        transcribe: async () => {
+          asrCalls += 1;
+          return { text: 'test', provider: 'test', model: 'test' };
+        },
+      }),
+      getLlm: () => { throw new Error('no formatter expected'); },
+      recorder: { start: () => {}, stop: () => {}, cancel: () => {} },
+      focus: async () => ({
+        appName: ++focusCalls === 1 ? 'Editor' : 'Private Editor',
+        identifier: null,
+        windowTitle: null,
+        url: null,
+      }),
+      paste: async () => {
+        pasteCalls += 1;
+        return { missed: false, copied: false };
+      },
+      readSelection: async () => '',
+      checkQuota: () => ({ allowed: true }),
+      flushObservation: () => flush,
+      emit: (update) => { outcome = update.outcome; },
+      log: createLogger('test-flush-policy', 'error'),
+    });
+
+    await ctrl.start();
+    await ctrl.stop();
+    const result = ctrl.onRecorderResult(new Float32Array(1600).fill(0.1), 16000, ctrl.session);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(focusCalls, 2);
+    assert.equal(asrCalls, 0);
+    releaseFlush();
+    await result;
+    assert.equal(outcome, 'blocked');
+    assert.equal(asrCalls, 0);
+    assert.equal(pasteCalls, 0);
+  } finally {
+    db.close();
+  }
+});
+
 test('DictationController speculatively overlaps prefix ASR + cleanup with speech and tail ASR', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-speculative-'));
   const db = new Db(join(dir, 'test.sqlite'));

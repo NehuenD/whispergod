@@ -873,10 +873,12 @@ export class DictationController {
       .focus()
       .then((fresh) => ({ focus: fresh, ms: Date.now() - focusStartedAt }))
       .catch(() => ({ focus: focusInfo, ms: Date.now() - focusStartedAt }));
+    let blockedFocus: FocusInfo | undefined;
     if (this.denyListEnabled(settings)) {
       void freshFocusPromise.then(({ focus: fresh }) => {
         if (session !== this.activeSession) return;
         if (checkBlocked(settings.policy, fresh.appName, fresh.url).blocked) {
+          blockedFocus = fresh;
           this.abortTranscription();
           streamState?.abort.abort();
         }
@@ -905,6 +907,11 @@ export class DictationController {
 
       if (this.observationBeforeAsr) await this.observationBeforeAsr;
       if (session !== this.activeSession) return;
+      if (blockedFocus) {
+        this.lastFocusInfo = sanitizeCachedFocus(blockedFocus);
+        this.dismissIfBlocked(settings, blockedFocus);
+        return;
+      }
       const asr = this.deps.getAsr();
       const speechDurationMs = Math.round((sampleCount / sampleRate) * 1000);
       const prompt = this.recognitionPrompt();

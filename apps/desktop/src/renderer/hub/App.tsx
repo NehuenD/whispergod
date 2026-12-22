@@ -2766,7 +2766,7 @@ const TaskRow = memo(function TaskRow({
           title={t.title}
           style={{
             textDecoration: t.status === 'done' ? 'line-through' : 'none',
-            color: t.status === 'done' ? 'var(--muted)' : 'var(--foreground)',
+            color: t.status === 'done' ? 'var(--muted-foreground)' : 'var(--foreground)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',

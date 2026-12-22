@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   STARTER_STYLES,
   applyVocabulary,
@@ -270,7 +271,7 @@ export class DictationController {
   /** True while a dictation is mid-flight and a new start must be refused. */
   get isBusy(): boolean {
     const s = this.deps.state.state.status;
-    return s === 'initializing' || s === 'listening' || s === 'stopping' || s === 'processing';
+    return s === 'initializing' || s === 'listening' || s === 'stopping' || s === 'processing' || s === 'retrying';
   }
 
   /** Id of the in-flight dictation session (used to drop stale recorder results). */
@@ -1287,12 +1288,13 @@ export class DictationController {
     try {
       return await run();
     } catch (err) {
+      abort.signal.throwIfAborted();
       if (!(err instanceof AsrError) || !err.retryable) throw err;
       this.deps.log.warn('transcription failed; retrying once', { message: (err as Error).message });
       this.deps.state.retry();
-      await delay(DictationController.RETRY_DELAY_MS);
+      await delay(DictationController.RETRY_DELAY_MS, undefined, { signal: abort.signal });
       this.deps.state.resumeProcessing();
-      return run();
+      return await run();
     } finally {
       if (this.asrAbort === abort) this.asrAbort = null;
     }
@@ -1802,11 +1804,6 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       },
     );
   });
-}
-
-/** Wait for the given number of ms. */
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** The most words a dictation may have to be formatted locally (finding L12). */

@@ -523,6 +523,28 @@ test('FlowBarApp isolates 30Hz RMS level events inside LiveWaveform', async () =
   });
 });
 
+test('Scratchpad opens with editable text when initial state or images are missing', async () => {
+  const env = setupDomEnv();
+  const { ScratchpadApp } = await import('../src/renderer/scratchpad/main.js');
+  const { AppLocaleProvider } = await import('../src/renderer/locale.js');
+
+  for (const state of [undefined, null, { content: 'saved draft', images: null }]) {
+    env.api.getScratchpad = async () => state;
+    const container = env.doc.createElement('div');
+    const root = createRoot(container as unknown as Element);
+    await act(async () => {
+      root.render(React.createElement(AppLocaleProvider, null, React.createElement(ScratchpadApp)));
+    });
+    try {
+      const editor = container.querySelector('[data-testid="scratchpad-editor"]');
+      assert.ok(editor);
+      assert.equal(editor.value, state?.content ?? '');
+    } finally {
+      await act(async () => root.unmount());
+    }
+  }
+});
+
 test('MeetingApp timer ticks isolate elapsed timer without rebuilding transcript rows', async () => {
   const env = setupDomEnv();
   const g = globalThis as Record<string, unknown>;

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,9 @@ import {
   DEFAULT_SETTINGS,
   DictationStateMachine,
   createLogger,
+  parseScratchpadDoc,
+  serializeScratchpadDoc,
+  splitScratchpadImages,
   type Settings,
 } from '@whispergod/core';
 import { Db } from '../src/main/db.js';
@@ -15,6 +19,8 @@ import { DictationController } from '../src/main/dictation.js';
 import { ObservationCoordinator } from '../src/main/observe.js';
 import { WavStreamWriter } from '../src/main/audio/wav-writer.js';
 import { startAgentBridge } from '../src/main/bridge.js';
+import type { IpcDeps } from '../src/main/ipc.js';
+import { CH } from '../src/shared/ipc.js';
 import type { HelperClient, UpdateEditedTextEvent } from '@whispergod/helper-protocol';
 
 test('Db caches dictionary, contacts, and styles and invalidates on writes and wipe', () => {
@@ -54,6 +60,71 @@ test('Db caches dictionary, contacts, and styles and invalidates on writes and w
     assert.equal(db.listContacts().length, 1);
     db.wipe();
     assert.equal(db.listContacts().length, 0);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Scratchpad IPC persists legacy drafts, tab edits, and referenced images across database opens', () => {
+  const require = createRequire(import.meta.url);
+  const electronPath = require.resolve('electron');
+  const electronModule = require.cache[electronPath];
+  type Handler = (event: unknown, ...args: unknown[]) => unknown;
+  const handlers = new Map<string, Handler>();
+  require.cache[electronPath] = {
+    exports: { ipcMain: { handle: (channel: string, handler: Handler) => handlers.set(channel, handler) } },
+  } as NodeModule;
+  let registerIpc: typeof import('../src/main/ipc.js').registerIpc;
+  try {
+    ({ registerIpc } = require('../src/main/ipc.ts') as typeof import('../src/main/ipc.js'));
+  } finally {
+    if (electronModule) require.cache[electronPath] = electronModule;
+    else delete require.cache[electronPath];
+  }
+
+  const invoke = (channel: string, ...args: unknown[]): unknown => {
+    const handler = handlers.get(channel);
+    assert.ok(handler, `expected an IPC handler for ${channel}`);
+    return handler(undefined, ...args);
+  };
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  const dir = mkdtempSync(join(tmpdir(), 'wg-scratchpad-'));
+  const path = join(dir, 'test.sqlite');
+  let db = new Db(path);
+  const deps = { get db() { return db; }, getSettings: () => settings } as IpcDeps;
+  try {
+    registerIpc(deps);
+    assert.deepEqual(invoke(CH.scratchpadGet), { content: '', updatedAt: '', images: {} });
+    invoke(CH.scratchpadSet, 'legacy draft');
+    invoke(CH.scratchpadSetTab, 'scratch', 'edited legacy draft');
+
+    const doc = parseScratchpadDoc(db.getScratchpad().content);
+    const first = doc.tabs[0]!;
+    assert.equal(first.content, 'edited legacy draft');
+    first.title = 'Renamed';
+    const image = splitScratchpadImages('![sketch](data:image/png;base64,AAAA)');
+    doc.tabs.push({ ...first, id: 'second', title: 'Second', content: image.content });
+    doc.activeId = 'second';
+    invoke(CH.scratchpadSet, serializeScratchpadDoc(doc), image.images);
+    invoke(CH.scratchpadSetTab, 'second', `new draft\n${image.content}`);
+    assert.throws(() => invoke(CH.scratchpadSetTab, 'missing', 'not saved'), /tab not found/i);
+
+    db.close();
+    db = new Db(path);
+    const state = db.getScratchpad();
+    const stored = parseScratchpadDoc(state.content);
+    assert.deepEqual(stored.tabs[0], first);
+    assert.equal(stored.activeId, 'second');
+    assert.equal(stored.tabs[1]?.title, 'Second');
+    assert.equal(stored.tabs[1]?.content, `new draft\n${image.content}`);
+    const { id, dataUrl } = image.images[0]!;
+    assert.deepEqual(invoke(CH.scratchpadGet), { ...state, images: { [id]: dataUrl } });
+
+    invoke(CH.scratchpadSetTab, 'second', 'removed the image');
+    assert.deepEqual(db.listScratchpadImages(), {});
+    settings.policy.scratchpadLocked = true;
+    assert.throws(() => invoke(CH.scratchpadSetTab, 'second', 'not saved'), /locked by policy/);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

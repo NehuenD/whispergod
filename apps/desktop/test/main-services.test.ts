@@ -22,6 +22,7 @@ import { startAgentBridge } from '../src/main/bridge.js';
 import type { IpcDeps } from '../src/main/ipc.js';
 import { CH } from '../src/shared/ipc.js';
 import type { HelperClient, UpdateEditedTextEvent } from '@whispergod/helper-protocol';
+import { AsrError } from '@whispergod/providers';
 
 test('Db caches dictionary, contacts, and styles and invalidates on writes and wipe', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-db-cache-'));
@@ -753,6 +754,61 @@ test('DictationController hands streamed blocks to transcribeChunks instead of j
     assert.equal(chunkedCalls, 1, 'the block entry point must be used');
     assert.equal(singleCalls, 0, 'the joined array entry point must not be used');
     assert.equal(pasted, 'Hello world.');
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('erase-time cancellation drops a pending transcription retry before it can paste or restore history', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-retry-erase-'));
+  const db = new Db(join(dir, 'test.sqlite'));
+  try {
+    const state = new DictationStateMachine();
+    const retrying = Promise.withResolvers<void>();
+    state.subscribe((snapshot) => {
+      if (snapshot.status === 'retrying') retrying.resolve();
+    });
+    let asrCalls = 0;
+    let pasted = '';
+    const ctrl = new DictationController({
+      state,
+      db,
+      getSettings: () => structuredClone(DEFAULT_SETTINGS),
+      getAsr: () => ({
+        id: 'test-asr',
+        model: 'test',
+        endpoint: 'http://127.0.0.1:1',
+        transcribe: async () => {
+          if (++asrCalls === 1) throw new AsrError('temporary ASR failure', 503, true);
+          return { text: 'pre-erase dictation', provider: 'test-asr', model: 'test', durationMs: 150 };
+        },
+      }),
+      getLlm: () => { throw new Error('unexpected LLM use'); },
+      runCleanupTagger: async ({ text }) => ({ text, applied: false }),
+      recorder: { start: () => {}, stop: () => {}, cancel: () => {} },
+      focus: async () => ({ appName: 'Code', identifier: null, windowTitle: null, url: null }),
+      paste: async (text) => {
+        pasted = text;
+        return { missed: false, copied: false };
+      },
+      readSelection: async () => '',
+      checkQuota: () => ({ allowed: true }),
+      emit: () => {},
+      log: createLogger('test-retry-erase', 'error'),
+    });
+    await ctrl.start();
+    await ctrl.stop();
+    const transcription = ctrl.onRecorderResult(new Float32Array(2400).fill(0.1), 16000, ctrl.session);
+    await retrying.promise;
+    if (ctrl.isBusy) await ctrl.cancel();
+    db.wipe();
+    await transcription;
+
+    assert.deepEqual(db.listHistory(5), []);
+    assert.equal(pasted, '');
+    assert.equal(asrCalls, 1);
+    assert.equal(state.state.status, 'idle');
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

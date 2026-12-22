@@ -491,6 +491,7 @@ async function pasteLastTranscript(): Promise<void> {
       return;
     }
   }
+  if (!lastTranscript) return;
   try {
     await insertText(lastTranscript);
   } catch (err) {
@@ -871,17 +872,22 @@ function auditExport(): { path: string; count: number } {
  */
 function eraseLocalData(): { erased: boolean } {
   db.wipe();
+  lastTranscript = null;
   // The meeting recordings on disk.
+  let recordings: string[] = [];
   try {
-    for (const file of readdirSync(meetingsDirPath)) {
-      rmSync(join(meetingsDirPath, file), { force: true, recursive: true });
-    }
-  } catch {
-    /* no recordings */
+    recordings = readdirSync(meetingsDirPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  for (const file of recordings) {
+    rmSync(join(meetingsDirPath, file), { force: true, recursive: true });
   }
   // The settings go back to their defaults.
   settings = sanitizeSettings(structuredClone(DEFAULT_SETTINGS));
   saveSettings(store, settings);
+  applyLoginItemSettings();
+  void applyInputBindings();
   broadcastSettings(settings);
   // The starter styles come back with the settings.
   try {
@@ -1219,14 +1225,8 @@ function releaseChatIndex(): void {
  * A local model can take two minutes to answer, and there was no way to
  * stop it.
  */
-const chatAborts = new Map<string, AbortController>();
-/**
- * Chat answers currently in a model call.
- *
- * `chatAborts` is a cancel hand-off that nothing populates today (there is no
- * cancel channel), so it cannot answer "is a chat answer running?". This
- * counter does, and `unloadModels` refuses while it is non-zero.
- */
+const chatAborts = new Map<string | symbol, AbortController>();
+/** Chat answers currently in a model call. */
 let chatAnswersInFlight = 0;
 /** The most turns loaded for a thread; the prompt only keeps a few (M8/R2). */
 const CHAT_HISTORY_TURNS = 50;
@@ -1342,10 +1342,7 @@ async function askChat(
   };
   let answerText: string;
   // Count the answer as in flight for the whole model call: the "unload models"
-  // action must not pull the weights out from under a streaming answer. (The
-  // `chatAborts` map is only a cancel hand-off and is not populated today — the
-  // IPC channel to cancel a chat answer does not exist yet — so this counter is
-  // what makes the guard real.)
+  // action must not pull the weights out from under an answer.
   chatAnswersInFlight += 1;
   try {
     if (llm.stream && onDelta) {
@@ -1378,6 +1375,7 @@ async function askChat(
   } finally {
     chatAnswersInFlight -= 1;
   }
+  signal?.throwIfAborted();
 
   // The retrieval hits are candidates, not sources: only the ones the answer
   // cites are attached to it, and the answer's markers are renumbered to match.
@@ -1642,8 +1640,6 @@ function stopKeepWarm(): void {
  */
 async function unloadModels(): Promise<{ ok: boolean; message?: string }> {
   stopKeepWarm();
-  // `chatAnswersInFlight` is the authoritative chat signal (see its declaration);
-  // `chatAborts` stays in the check for a future cancel channel that populates it.
   if (controller?.isBusy || meetings?.isBusy || chatAnswersInFlight > 0 || chatAborts.size > 0) {
     return {
       ok: false,
@@ -3589,6 +3585,7 @@ async function bootstrap(): Promise<void> {
       return meetings.start('', micDeviceId);
     },
     stop: (): Promise<void> => meetings.stop(),
+    cancel: (): Promise<void> => meetings.cancel(),
     setMute: (muted: boolean): void => meetings.setMute(muted),
   renameSpeaker: (label: string, name: string): void => meetings.renameSpeaker(label, name),
   // The list projection never reads a transcript: the Hub re-fetches on every

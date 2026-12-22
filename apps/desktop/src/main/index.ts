@@ -1221,13 +1221,8 @@ function releaseChatIndex(): void {
  * A local model can take two minutes to answer, and there was no way to
  * stop it.
  */
-const chatAborts = new Map<string, AbortController>();
-/**
- * Chat answers currently in a model call.
- *
- * This also counts requests without a cancellation ID, so `unloadModels`
- * must check it even when `chatAborts` is empty.
- */
+const chatAborts = new Map<string | symbol, AbortController>();
+/** Chat answers currently in a model call. */
 let chatAnswersInFlight = 0;
 /** The most turns loaded for a thread; the prompt only keeps a few (M8/R2). */
 const CHAT_HISTORY_TURNS = 50;
@@ -3586,6 +3581,7 @@ async function bootstrap(): Promise<void> {
       return meetings.start('', micDeviceId);
     },
     stop: (): Promise<void> => meetings.stop(),
+    cancel: (): Promise<void> => meetings.cancel(),
     setMute: (muted: boolean): void => meetings.setMute(muted),
   renameSpeaker: (label: string, name: string): void => meetings.renameSpeaker(label, name),
   // The list projection never reads a transcript: the Hub re-fetches on every

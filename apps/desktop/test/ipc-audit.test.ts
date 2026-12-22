@@ -79,17 +79,12 @@ test('every preload IPC call has a matching main-process registration', () => {
   assert.deepEqual(missing.sort(), []);
 });
 
-test('main IPC exposes capabilities, data erase, automation runs, and dictation controls', () => {
+test('main IPC exposes capabilities, automation runs, and dictation controls', () => {
   let locked = false;
   let stops = 0;
-  let erased = false;
   const invoke = mockIpc({
     helperAvailable: () => false,
     helperStatus: () => ({ available: false, reason: 'helper-not-started' }),
-    eraseLocalData: () => {
-      erased = true;
-      return { erased };
-    },
     runAutomation: (id) => ({ ran: true, reason: id }),
     controller: {
       get isLocked() { return locked; },
@@ -99,8 +94,6 @@ test('main IPC exposes capabilities, data erase, automation runs, and dictation 
   });
   assert.deepEqual(invoke(1, CH.appCapabilities), { platform: process.platform, helperAvailable: false });
   assert.deepEqual(invoke(1, CH.helperStatus), { available: false, reason: 'helper-not-started' });
-  assert.deepEqual(invoke(1, CH.dataErase), { erased: true });
-  assert.equal(erased, true);
   assert.deepEqual(invoke(1, CH.automationsRun, 'rule'), { ran: true, reason: 'rule' });
   assert.throws(() => invoke(1, CH.automationsRun, ' '), /automation id/);
   invoke(1, CH.dictationLock, false);
@@ -114,7 +107,7 @@ test('main IPC exposes capabilities, data erase, automation runs, and dictation 
 });
 
 test('chat IPC cancels only the matching renderer request and cleans up after it settles', async () => {
-  const chatRequests = new Map<string, AbortController>();
+  const chatRequests = new Map<string | symbol, AbortController>();
   const invoke = mockIpc({
     chatRequests,
     chatAsk: (_request, _onDelta, signal) => new Promise((_resolve, reject) => {
@@ -130,6 +123,37 @@ test('chat IPC cancels only the matching renderer request and cleans up after it
   assert.equal(invoke(1, CH.chatCancel, request.requestId), false);
   await assert.rejects(pending, /The answer was cancelled/);
   assert.equal(chatRequests.size, 0);
+});
+
+test('data erase cancels active meeting and chat work before wiping', async () => {
+  const meeting = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  let erased = false;
+  const invoke = mockIpc({
+    meetings: { cancel: () => meeting.promise } as IpcDeps['meetings'],
+    chatRequests: new Map(),
+    chatAsk: (_request, _onDelta, signal) => new Promise((_resolve, reject) => {
+      assert.ok(signal);
+      signals.push(signal);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+    eraseLocalData: () => {
+      assert.equal(signals.length, 2);
+      assert.ok(signals.every((signal) => signal.aborted));
+      erased = true;
+      return { erased };
+    },
+  });
+  const request = { threadId: null, question: 'When?' };
+  const canceled = Promise.all([
+    assert.rejects(invoke(1, CH.chatAsk, { ...request, requestId: 'ask' }) as Promise<unknown>, /cancelled/),
+    assert.rejects(invoke(2, CH.chatAsk, request) as Promise<unknown>, /cancelled/),
+  ]);
+  const erase = invoke(1, CH.dataErase);
+  assert.equal(erased, false);
+  meeting.resolve();
+  assert.deepEqual(await erase, { erased: true });
+  await canceled;
 });
 
 function mockIpc(deps: Partial<IpcDeps>) {

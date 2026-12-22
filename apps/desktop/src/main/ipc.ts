@@ -63,7 +63,7 @@ export interface IpcDeps {
   insightsProfile: () => Promise<VoiceProfile>;
   chatAsk: (req: ChatAskRequest, onDelta?: (delta: string) => void, signal?: AbortSignal) => Promise<ChatAnswer>;
   /** The chat answers in flight, so one of them can be cancelled. */
-  chatRequests: Map<string, AbortController>;
+  chatRequests: Map<string | symbol, AbortController>;
   mcpInfo: () => McpInfo;
   audit: (type: AuditEventType, detail: string, metadata?: Record<string, unknown> | null) => void;
   auditExport: () => { path: string; count: number };
@@ -107,6 +107,7 @@ export interface IpcDeps {
   meetings: {
     start: (micDeviceId?: string) => Promise<unknown>;
     stop: () => Promise<void>;
+    cancel: () => Promise<void>;
     setMute: (muted: boolean) => void;
     renameSpeaker: (label: string, name: string) => void;
     search: (query: string, limit?: number) => unknown[];
@@ -533,9 +534,9 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(CH.chatAsk, async (e, req: unknown) => {
     if (!isPlainObject(req)) throw new Error('chat:ask expects an object');
     const request = req as unknown as ChatAskRequest;
-    if (request.requestId === undefined) return deps.chatAsk(request);
-    const id = requireId(request.requestId, 'request');
-    const key = `${e.sender.id}:${id}`;
+    const key = request.requestId === undefined
+      ? Symbol()
+      : `${e.sender.id}:${requireId(request.requestId, 'request')}`;
     if (deps.chatRequests.has(key)) throw new Error('Chat request already in flight');
     const abort = new AbortController();
     deps.chatRequests.set(key, abort);
@@ -600,7 +601,13 @@ export function registerIpc(deps: IpcDeps): void {
     return deps.db.calendarPreread(uid);
   });
   ipcMain.handle(CH.dataExport, () => deps.exportData());
-  ipcMain.handle(CH.dataErase, () => deps.eraseLocalData());
+  ipcMain.handle(CH.dataErase, async () => {
+    await deps.meetings.cancel();
+    for (const request of deps.chatRequests.values()) {
+      request.abort(new Error('The answer was cancelled.'));
+    }
+    return deps.eraseLocalData();
+  });
   ipcMain.handle(CH.modelsList, () => deps.models.list());
   ipcMain.handle(CH.modelsDownload, (_e, id: unknown) => deps.models.download(requireId(id, 'model')));
   ipcMain.handle(CH.modelsCancel, (_e, id: unknown) => deps.models.cancel(requireId(id, 'model')));

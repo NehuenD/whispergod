@@ -127,15 +127,16 @@ function App(): JSX.Element {
     void window.whispergod
       .getScratchpad()
       .then((s) => {
-        const parsed = parseScratchpadDoc(s.content);
+        const parsed = parseScratchpadDoc(s?.content ?? '');
+        const images = s?.images ?? {};
         // The images live in their own store; the text only holds a marker.
         const restored: ScratchpadDoc = {
           ...parsed,
-          tabs: parsed.tabs.map((t) => ({ ...t, content: joinScratchpadImages(t.content, s.images) })),
+          tabs: parsed.tabs.map((t) => ({ ...t, content: joinScratchpadImages(t.content, images) })),
         };
         docRef.current = restored;
         setDoc(restored);
-        sentImages.current = new Set(Object.keys(s.images));
+        sentImages.current = new Set(Object.keys(images));
       })
       .catch((err: unknown) => setError((err as Error).message));
   }, []);
@@ -610,8 +611,13 @@ function App(): JSX.Element {
   );
 }
 
-createRoot(document.getElementById('root') as HTMLElement).render(
-  <AppLocaleProvider>
-    <App />
-  </AppLocaleProvider>,
-);
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  createRoot(rootEl).render(
+    <AppLocaleProvider>
+      <App />
+    </AppLocaleProvider>,
+  );
+}
+
+export { App as ScratchpadApp };

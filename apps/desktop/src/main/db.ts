@@ -2,11 +2,15 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
+  MAX_SCRATCHPAD_LENGTH,
   computeStreaks,
   countWords,
   dictionaryKey,
   normalizeTodoPriority,
+  parseScratchpadDoc,
   sanitizeAutomationCondition,
+  scratchpadImageIds,
+  serializeScratchpadDoc,
 } from '@whispergod/core';
 import type { MeetingListItem } from '../shared/ipc.js';
 import type {
@@ -31,6 +35,7 @@ import type {
   MeetingStatus,
   Note,
   LocalStats,
+  ScratchpadImage,
   SearchDoc,
   Style,
   Todo,
@@ -1995,12 +2000,28 @@ export class Db {
     return { content: row?.content ?? '', updatedAt: row?.updatedAt ?? '' };
   }
 
-  setScratchpad(content: string): void {
-    this.stmt(
-      `INSERT INTO Scratchpad (id, content, updatedAt) VALUES (1, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET content = excluded.content, updatedAt = excluded.updatedAt`,
-    )
-      .run(content, new Date().toISOString());
+  setScratchpad(content: string, images: ScratchpadImage[] = []): void {
+    if (content.length > MAX_SCRATCHPAD_LENGTH) {
+      throw new Error(`scratchpad content exceeds ${MAX_SCRATCHPAD_LENGTH} characters`);
+    }
+    this.withTransaction(() => {
+      this.stmt(
+        `INSERT INTO Scratchpad (id, content, updatedAt) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET content = excluded.content, updatedAt = excluded.updatedAt`,
+      ).run(content, new Date().toISOString());
+      this.syncScratchpadImages(images, scratchpadImageIds(content));
+    });
+  }
+
+  setScratchpadTab(id: string, content: string, images: ScratchpadImage[]): void {
+    this.withTransaction(() => {
+      const doc = parseScratchpadDoc(this.getScratchpad().content);
+      const tab = doc.tabs.find((t) => t.id === id);
+      if (!tab) throw new Error('Scratchpad tab not found.');
+      tab.content = content;
+      tab.updatedAt = new Date().toISOString();
+      this.setScratchpad(serializeScratchpadDoc(doc), images);
+    }, true);
   }
 
   /** The stored scratchpad images, keyed by id. */
@@ -2020,7 +2041,7 @@ export class Db {
    * `referenced` is the set of ids the stored text mentions, so an image the
    * user deleted does not stay in the database for ever.
    */
-  syncScratchpadImages(images: Array<{ id: string; dataUrl: string }>, referenced: string[]): void {
+  private syncScratchpadImages(images: ScratchpadImage[], referenced: string[]): void {
     const keep = new Set(referenced);
     const rows = this.stmt('SELECT id FROM ScratchpadImages').all() as Array<{ id: string }>;
     const del = this.stmt('DELETE FROM ScratchpadImages WHERE id = ?');
@@ -2028,13 +2049,12 @@ export class Db {
       `INSERT INTO ScratchpadImages (id, dataUrl) VALUES (?, ?)
        ON CONFLICT(id) DO UPDATE SET dataUrl = excluded.dataUrl`,
     );
-    // Several rows change together: one commit instead of one per image.
-    this.withTransaction(() => {
-      for (const row of rows) {
-        if (!keep.has(row.id)) del.run(row.id);
-      }
-      for (const image of images) up.run(image.id, image.dataUrl);
-    });
+    for (const row of rows) {
+      if (!keep.has(row.id)) del.run(row.id);
+    }
+    for (const image of images) {
+      if (keep.has(image.id)) up.run(image.id, image.dataUrl);
+    }
   }
 
   // ---- Audit log ---------------------------------------------------------

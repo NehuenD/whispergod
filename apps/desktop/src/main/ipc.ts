@@ -1,5 +1,6 @@
 import { ipcMain, BrowserWindow, app, clipboard } from 'electron';
 import {
+  MAX_SCRATCHPAD_LENGTH,
   isIsoDate,
   isTodoPriority,
   sanitizeAutomationCondition,
@@ -11,6 +12,7 @@ import type {
   DictionaryEntry,
   Folder,
   Note,
+  ScratchpadImage,
   Settings,
   Style,
   Todo,
@@ -29,6 +31,7 @@ import type {
   HelperStatusInfo,
   McpInfo,
   RuntimeStatus,
+  ScratchpadState,
   SpeechRuntimeStatus,
   TaskExtractionResult,
 } from '../shared/ipc.js';
@@ -369,8 +372,23 @@ function requireFolder(folder: unknown): Folder {
   };
 }
 
-/** Max scratchpad length accepted from the renderer. */
-const MAX_SCRATCHPAD_LENGTH = 1_000_000;
+function requireScratchpadImages(value: unknown): ScratchpadImage[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('scratchpad images must be an array');
+  return value.map((image: unknown) => {
+    if (
+      !isPlainObject(image) ||
+      typeof image.id !== 'string' ||
+      !/^[a-f0-9]{16}$/.test(image.id) ||
+      typeof image.dataUrl !== 'string' ||
+      image.dataUrl.length > MAX_SCRATCHPAD_LENGTH ||
+      !/^data:[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(image.dataUrl)
+    ) {
+      throw new Error('scratchpad image must have a valid id and base64 data URL');
+    }
+    return { id: image.id, dataUrl: image.dataUrl };
+  });
+}
 
 /** Scratchpad suggestion-pill actions understood by the refine handler. */
 const SCRATCHPAD_ACTIONS = ['cleanup', 'summarize', 'todos', 'bullets'];
@@ -609,17 +627,22 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(CH.contactsList, () => deps.db.listContacts());
   ipcMain.handle(CH.contactsUpsert, (_e, contact: unknown) => deps.db.upsertContact(requireContact(contact)));
   ipcMain.handle(CH.contactsDelete, (_e, id: unknown) => deps.db.deleteContact(requireId(id, 'contact')));
-  ipcMain.handle(CH.scratchpadGet, () => {
+  ipcMain.handle(CH.scratchpadGet, (): ScratchpadState => {
     requireScratchpad(deps);
-    return deps.db.getScratchpad();
+    return { ...deps.db.getScratchpad(), images: deps.db.listScratchpadImages() };
   });
-  ipcMain.handle(CH.scratchpadSet, (_e, content: unknown) => {
+  ipcMain.handle(CH.scratchpadSet, (_e, content: unknown, images?: unknown) => {
     requireScratchpad(deps);
     if (typeof content !== 'string') throw new Error('scratchpad:set expects a string');
+    deps.db.setScratchpad(content, requireScratchpadImages(images));
+  });
+  ipcMain.handle(CH.scratchpadSetTab, (_e, id: unknown, content: unknown, images?: unknown) => {
+    requireScratchpad(deps);
+    if (typeof content !== 'string') throw new Error('scratchpad:setTab expects string content');
     if (content.length > MAX_SCRATCHPAD_LENGTH) {
       throw new Error(`scratchpad content exceeds ${MAX_SCRATCHPAD_LENGTH} characters`);
     }
-    return deps.db.setScratchpad(content);
+    deps.db.setScratchpadTab(requireId(id, 'scratchpad tab'), content, requireScratchpadImages(images));
   });
   ipcMain.handle(CH.scratchpadOpen, () => {
     requireScratchpad(deps);

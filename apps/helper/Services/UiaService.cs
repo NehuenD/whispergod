@@ -289,22 +289,4 @@ internal sealed class UiaService
         return (contents, hasText);
     }
 
-    /// <summary>
-    /// A stable-ish identity for the focused element (native window handle plus
-    /// runtime id), compared across polls to detect a focus change. Null when it
-    /// cannot be read.
-    /// </summary>
-    public string? GetFocusedIdentity()
-    {
-        try
-        {
-            var element = AutomationElement.FocusedElement;
-            if (element is null) return null;
-            return IdentityOf(element);
-        }
-        catch
-        {
-            return null;
-        }
-    }
 }

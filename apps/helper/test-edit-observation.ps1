@@ -107,6 +107,23 @@ try {
         Assert-Flushed $scenario.id $before $scenario.corrected 'next_dictation_started'
     }
 
+    $field.Text = $before
+    $field.ReadOnly = $true
+    $paste = Invoke-Helper pasteText @{ pasteId = 'old-copy-only'; text = $before; restoreClipboard = $true }
+    if ($paste.verified -or $field.Text -cne $before) {
+        throw 'A pre-existing copy must not pass paste verification'
+    }
+    Assert-Flushed 'old-copy-only' $before $null 'dictated_text_not_found'
+
+    $field.ReadOnly = $false
+    $field.Text = $before + ' '
+    $field.SelectionStart = $field.TextLength
+    $paste = Invoke-Helper pasteText @{ pasteId = 'second-copy'; text = $before; restoreClipboard = $true }
+    if (!$paste.verified -or $field.Text -cne ($before + ' ' + $before)) {
+        throw 'The new copy must pass paste verification'
+    }
+    Assert-Flushed 'second-copy' $before $null 'dictated_text_not_found'
+
     $field.Text = 'Unrelated text that must not be learned.'
     Assert-Flushed 'no-verified-anchor' $before $null 'anchor_mismatch'
 } finally {

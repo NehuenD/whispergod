@@ -603,6 +603,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(CH.dataExport, () => deps.exportData());
   ipcMain.handle(CH.dataErase, async () => {
     await deps.meetings.cancel();
+    if (deps.controller.isBusy) await deps.controller.cancel();
     for (const request of deps.chatRequests.values()) {
       request.abort(new Error('The answer was cancelled.'));
     }

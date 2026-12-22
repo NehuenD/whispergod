@@ -125,12 +125,14 @@ test('chat IPC cancels only the matching renderer request and cleans up after it
   assert.equal(chatRequests.size, 0);
 });
 
-test('data erase cancels active meeting and chat work before wiping', async () => {
+test('data erase cancels active meeting, dictation, and chat work before wiping', async () => {
   const meeting = Promise.withResolvers<void>();
+  const dictation = Promise.withResolvers<void>();
   const signals: AbortSignal[] = [];
   let erased = false;
   const invoke = mockIpc({
     meetings: { cancel: () => meeting.promise } as IpcDeps['meetings'],
+    controller: { isBusy: true, cancel: () => dictation.promise } as IpcDeps['controller'],
     chatRequests: new Map(),
     chatAsk: (_request, _onDelta, signal) => new Promise((_resolve, reject) => {
       assert.ok(signal);
@@ -152,6 +154,9 @@ test('data erase cancels active meeting and chat work before wiping', async () =
   const erase = invoke(1, CH.dataErase);
   assert.equal(erased, false);
   meeting.resolve();
+  await Promise.resolve();
+  assert.equal(erased, false);
+  dictation.resolve();
   assert.deepEqual(await erase, { erased: true });
   await canceled;
 });

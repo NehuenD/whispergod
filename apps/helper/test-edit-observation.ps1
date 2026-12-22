@@ -26,6 +26,7 @@ $form.Text = 'WhisperGod edit observation test'
 $form.TopMost = $true
 $field = New-Object Windows.Forms.TextBox
 $field.Multiline = $true
+$field.MaxLength = 200000
 $field.Dock = 'Fill'
 $form.Controls.Add($field)
 $process = New-Object Diagnostics.ProcessStartInfo
@@ -132,6 +133,20 @@ try {
         throw 'The new copy must pass paste verification'
     }
     Assert-Flushed 'second-copy' $before $null 'dictated_text_not_found'
+
+    $emoji = [char]::ConvertFromUtf32(0x1F600)
+    foreach ($scenario in @(
+        @{ id = 'surrogate-at-cap'; text = ('x' * 127999) + $emoji + 'z' },
+        @{ id = 'unpaired-surrogate'; text = 'x' + [char]0xD83D + 'z' }
+    )) {
+        $field.Text = $scenario.text
+        $field.SelectionStart = 0
+        $paste = Invoke-Helper pasteText @{ pasteId = $scenario.id; text = $before; restoreClipboard = $true }
+        if (!$paste.verified -or $field.Text -cne ($before + $scenario.text)) {
+            throw "Actual paste failed for $($scenario.id)"
+        }
+        Assert-Flushed $scenario.id $before $before 'next_dictation_started'
+    }
 
     $field.Text = 'Unrelated text that must not be learned.'
     Assert-Flushed 'no-verified-anchor' $before $null 'anchor_mismatch'

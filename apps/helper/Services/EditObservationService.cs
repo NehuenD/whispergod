@@ -480,7 +480,7 @@ internal sealed class EditObservationService : IDisposable
     public static string NormalizeLineEndings(string value)
     {
         if (value.Length == 0) return string.Empty;
-        string s = Ascii.IsValid(value) ? value : value.Normalize(NormalizationForm.FormC);
+        string s = NormalizeUnicode(value);
         return s.IndexOf('\r') >= 0 ? s.Replace("\r\n", "\n").Replace('\r', '\n') : s;
     }
 
@@ -782,7 +782,7 @@ internal sealed class EditObservationService : IDisposable
     public static string NormalizeWhitespace(string value)
     {
         if (value.Length == 0) return string.Empty;
-        string s = Ascii.IsValid(value) ? value : value.Normalize(NormalizationForm.FormC);
+        string s = NormalizeUnicode(value);
 
         // Fast-path: already trimmed with only single ASCII space separators.
         if (IsCleanSingleSpaced(s)) return s;
@@ -807,6 +807,13 @@ internal sealed class EditObservationService : IDisposable
         }
         if (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
         return sb.ToString();
+    }
+
+    private static string NormalizeUnicode(string value)
+    {
+        if (Ascii.IsValid(value)) return value;
+        try { return value.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { return value; } // A UIA provider can return malformed UTF-16.
     }
 
     private static bool IsCleanSingleSpaced(string s)

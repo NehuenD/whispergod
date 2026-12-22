@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using WhisperGod.Helper.Models;
 
 namespace WhisperGod.Helper.Services;
@@ -122,15 +123,13 @@ internal sealed class UiaService
                         try
                         {
                             var selection = text.GetSelection();
-                            if (selection.Length > 0) selected = selection[0].GetText(MaxSelectionRead);
+                            if (selection.Length > 0) selected = ReadTextRange(selection[0], MaxSelectionRead, out _);
                         }
                         catch { }
                     }
                     try
                     {
-                        var read = text.DocumentRange.GetText(maxRead);
-                        truncated = read.Length >= maxRead;
-                        contents = read;
+                        contents = ReadTextRange(text.DocumentRange, maxRead, out truncated);
                     }
                     catch { }
                 }
@@ -149,16 +148,8 @@ internal sealed class UiaService
                         var val = value.Current.Value;
                         if (val != null)
                         {
-                            if (val.Length > maxRead)
-                            {
-                                contents = val[..maxRead];
-                                truncated = true;
-                            }
-                            else
-                            {
-                                contents = val;
-                                truncated = false;
-                            }
+                            truncated = val.Length > maxRead;
+                            contents = truncated ? TruncateText(val, maxRead) : val;
                         }
                     }
                 }
@@ -265,7 +256,7 @@ internal sealed class UiaService
             if (element.TryGetCurrentPattern(TextPattern.Pattern, out var textObj))
             {
                 hasText = true;
-                contents = ((TextPattern)textObj).DocumentRange.GetText(MaxObservationRead);
+                contents = ReadTextRange(((TextPattern)textObj).DocumentRange, MaxObservationRead, out _);
             }
         }
         catch { }
@@ -279,7 +270,7 @@ internal sealed class UiaService
                     var val = ((ValuePattern)valueObj).Current.Value;
                     if (val != null)
                     {
-                        contents = val.Length > MaxObservationRead ? val[..MaxObservationRead] : val;
+                        contents = val.Length > MaxObservationRead ? TruncateText(val, MaxObservationRead) : val;
                     }
                 }
             }
@@ -287,6 +278,19 @@ internal sealed class UiaService
         }
 
         return (contents, hasText);
+    }
+
+    private static string ReadTextRange(TextPatternRange range, int limit, out bool truncated)
+    {
+        string text = range.GetText(limit);
+        truncated = text.Length >= limit;
+        return truncated ? TruncateText(text, limit) : text;
+    }
+
+    private static string TruncateText(string text, int limit)
+    {
+        if (char.IsHighSurrogate(text[limit - 1])) limit--;
+        return text[..limit];
     }
 
 }

@@ -1181,7 +1181,7 @@ test('DictationController never starts ASR when paste-time focus is blocked duri
   }
 });
 
-test('DictationController speculatively overlaps prefix ASR + cleanup with speech and tail ASR', async () => {
+test('DictationController speculatively overlaps prefix ASR + cleanup with a trailing pause', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-speculative-'));
   const db = new Db(join(dir, 'test.sqlite'));
   try {
@@ -1196,8 +1196,7 @@ test('DictationController speculatively overlaps prefix ASR + cleanup with speec
     // 1 s chunk with 600 ms speech followed by 400 ms silence pause
     const pauseChunk = new Float32Array(16_000);
     pauseChunk.fill(0.15, 0, 9_600);
-    // Tail chunk (1 s speech)
-    const tailChunk = new Float32Array(16_000).fill(0.12);
+    const tailChunk = new Float32Array(16_000);
 
     const ctrl = new DictationController({
       state: new DictationStateMachine(),
@@ -1259,9 +1258,10 @@ test('DictationController speculatively overlaps prefix ASR + cleanup with speec
     // Stream 2 s prefix ending in a 400 ms natural pause -> triggers speculative ASR + cleanup!
     ctrl.onRecorderChunk(speechChunk, 16_000, startedSession);
     ctrl.onRecorderChunk(pauseChunk, 16_000, startedSession);
-    // Allow prefix ASR + cleanup to run while user speaks the final 1 s tail.
+    // Allow prefix ASR + cleanup to run before release.
     await new Promise((r) => setTimeout(r, 120));
     ctrl.onRecorderChunk(tailChunk, 16_000, startedSession);
+    assert.equal(taggerCalls, 1);
 
     const stopStartedAt = Date.now();
     await ctrl.stop();
@@ -1272,18 +1272,101 @@ test('DictationController speculatively overlaps prefix ASR + cleanup with speec
     ]);
     const stopToPasteMs = Date.now() - stopStartedAt;
 
-    assert.equal(pasted, 'I was thinking we should finish the report. And send it before Friday.');
-    // Prefix (32000 samples) was transcribed speculatively; tail (16000 samples) was transcribed at stop.
-    assert.deepEqual(asrChunksSeen, [32_000, 16_000]);
-    // Only the prefix with "like" needed the neural tagger; clean tail bypassed it.
+    assert.equal(pasted, 'I was thinking we should finish the report.');
+    // The silent tail does not trigger another ASR call.
+    assert.deepEqual(asrChunksSeen, [32_000]);
     assert.equal(taggerCalls, 1);
-    // End-of-speech-to-output only paid for tail ASR (~40ms), NOT prefix ASR (40ms) + prefix tagger (50ms).
     assert.ok(stopToPasteMs < 110, `expected overlapped stop->paste < 110ms, got ${stopToPasteMs}ms`);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const tailTiming of ['streamed', 'flushed at release'] as const) {
+  test(`DictationController formats the whole sentence when speech resumes after a pause (${tailTiming})`, async () => {
+    const db = new Db(':memory:');
+    try {
+      const settings: Settings = structuredClone(DEFAULT_SETTINGS);
+      const prefixText = 'I would like to do something about';
+      const wholeText = `${prefixText} this project`;
+      const speechChunk = new Float32Array(16_000).fill(0.15);
+      const pauseChunk = new Float32Array(16_000);
+      pauseChunk.fill(0.15, 0, 9_600);
+      const tailChunk = new Float32Array(16_000).fill(0.12);
+      const asrCalls: number[] = [];
+      const cleanupCalls: string[] = [];
+      const prefix = Promise.withResolvers<string>();
+      let prefixSignal: AbortSignal | undefined;
+      let pasted = '';
+
+      const ctrl = new DictationController({
+        state: new DictationStateMachine(),
+        db,
+        getSettings: () => settings,
+        getAsr: () => ({
+          id: 'local-whisper-cpp',
+          model: 'whisper',
+          endpoint: 'http://127.0.0.1:8178',
+          transcribe: async (samples) => {
+            asrCalls.push(samples.length);
+            prefix.resolve(prefixText);
+            return { text: 'this project', language: 'en', provider: 'local-whisper-cpp' };
+          },
+          transcribeChunks: async (chunks, _rate, opts) => {
+            const count = chunks.reduce((n, c) => n + c.length, 0);
+            asrCalls.push(count);
+            if (count === 32_000) prefixSignal = opts?.signal;
+            else prefix.resolve(prefixText);
+            return {
+              text: count === 32_000 ? await prefix.promise : wholeText,
+              language: 'en',
+              provider: 'local-whisper-cpp',
+            };
+          },
+        }),
+        getLlm: () => ({ id: 'local', model: 'q', endpoint: 'http://127.0.0.1:1', complete: async () => '' }),
+        runCleanupTagger: async ({ text }) => {
+          cleanupCalls.push(text);
+          return { text, applied: false };
+        },
+        recorder: { start: () => {}, stop: () => {}, cancel: () => {} },
+        focus: async () => ({ appName: 'Slack', identifier: 'slack.exe', windowTitle: 'Slack', url: null }),
+        paste: async (text) => {
+          pasted = text;
+          return { missed: false, copied: false };
+        },
+        readSelection: async () => '',
+        checkQuota: () => ({ allowed: true }),
+        emit: () => {},
+        log: createLogger('test-mid-sentence-pause', 'error'),
+      });
+
+      await ctrl.pttDown();
+      const session = ctrl.session;
+      ctrl.onRecorderChunk(speechChunk, 16_000, session);
+      ctrl.onRecorderChunk(pauseChunk, 16_000, session);
+      assert.deepEqual(asrCalls, [32_000]);
+      assert.equal(prefixSignal?.aborted, false);
+      if (tailTiming === 'streamed') {
+        ctrl.onRecorderChunk(tailChunk, 16_000, session);
+        assert.equal(prefixSignal?.aborted, true);
+      }
+      await ctrl.pttUp();
+      await ctrl.onRecorderResult(new Float32Array(0), 16_000, session, [
+        speechChunk,
+        pauseChunk,
+        tailChunk,
+      ]);
+      assert.equal(prefixSignal?.aborted, true);
+      assert.deepEqual(asrCalls, [32_000, 48_000]);
+      assert.deepEqual(cleanupCalls, [wholeText]);
+      assert.equal(pasted, 'I would like to do something about this project.');
+    } finally {
+      db.close();
+    }
+  });
+}
 
 test('DictationController falls back to full-utterance ASR when speculative prefix fails', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-spec-fallback-'));
@@ -1297,7 +1380,7 @@ test('DictationController falls back to full-utterance ASR when speculative pref
     const speechChunk = new Float32Array(16_000).fill(0.15);
     const pauseChunk = new Float32Array(16_000);
     pauseChunk.fill(0.15, 0, 9_600);
-    const tailChunk = new Float32Array(16_000).fill(0.12);
+    const tailChunk = new Float32Array(16_000);
 
     const ctrl = new DictationController({
       state: new DictationStateMachine(),
@@ -1357,6 +1440,7 @@ test('DictationController falls back to full-utterance ASR when speculative pref
     ]);
 
     assert.equal(pasted, 'Full fallback transcript works.');
+    assert.equal(callIdx, 2);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

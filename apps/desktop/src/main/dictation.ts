@@ -115,14 +115,15 @@ export interface DictationDeps {
 
 const EMPTY_AUDIO = new Float32Array(0);
 
-/** Minimum uncommitted speech duration (seconds) before committing a speculative prefix. */
+/** Minimum captured duration (seconds) before committing a speculative prefix. */
 const SPECULATIVE_MIN_SECONDS = 1.8;
-/** Minimum trailing silence window (ms) required to split a speculative prefix cleanly. */
+/** Minimum trailing silence window (ms) required to commit a speculative prefix. */
 const SPECULATIVE_SILENCE_TAIL_MS = 300;
 /** RMS threshold below which a trailing window counts as a natural speech pause. */
 const SPECULATIVE_SILENCE_RMS = 0.008;
 /** Minimum peak amplitude for uncommitted audio to count as containing speech. */
 const SPECULATIVE_SPEECH_PEAK = 0.004;
+const DICTATION_SPEECH_PEAK = 0.002;
 
 interface SpeculativeSegmentResult {
   rawText: string;
@@ -135,20 +136,17 @@ interface SpeculativeSegmentResult {
   durationMs?: number;
 }
 
-interface SpeculativeSegment {
-  startIdx: number;
+interface SpeculativePrefix {
   endIdx: number;
   promise: Promise<SpeculativeSegmentResult | null>;
 }
 
 interface StreamOverlapState {
   session: number;
-  sampleRate: number;
   chunks: Float32Array[];
-  committedIdx: number;
-  asrInFlight: boolean;
+  resumedAfterPause: boolean;
   abort: AbortController;
-  segments: SpeculativeSegment[];
+  prefix: SpeculativePrefix | null;
 }
 
 /** True when `asr` is a local non-metered engine eligible for speculative chunk overlap. */
@@ -180,16 +178,6 @@ function hasTrailingSilencePause(
     sumSq += s * s;
   }
   return Math.sqrt(sumSq / tailSamples) < rmsThreshold;
-}
-
-/** Stitch cleaned text segments with single-space seams. */
-function joinCleanedSegments(parts: readonly string[]): string {
-  const nonEmpty: string[] = [];
-  for (const part of parts) {
-    const trimmed = part.trim();
-    if (trimmed) nonEmpty.push(trimmed);
-  }
-  return nonEmpty.join(' ');
 }
 
 /** Join streamed blocks for a provider that has no block entry point. */
@@ -632,12 +620,8 @@ export class DictationController {
   /**
    * Called by main as each ~1 s audio block streams in during recording.
    *
-   * When the user pauses naturally mid-dictation (low-RMS silence tail after
-   * ≥ 1.8 s of speech) on a local fast ASR engine, we speculatively transcribe
-   * the completed prefix and immediately kick off its filler-word cleanup in
-   * the background. By the time the user finishes speaking, earlier phrases are
-   * already transcribed and cleaned, and any in-flight prefix cleanup overlaps
-   * with the final tail ASR call.
+   * A pause can start ASR and cleanup before release. The result is usable
+   * only if the user doesn't speak again before releasing the hotkey.
    */
   onRecorderChunk(samples: Float32Array, sampleRate: number, session: number): void {
     if (session !== this.activeSession || samples.length === 0 || sampleRate <= 0) return;
@@ -649,18 +633,21 @@ export class DictationController {
       this.resetStreamState(true);
       state = {
         session,
-        sampleRate,
         chunks: [],
-        committedIdx: 0,
-        asrInFlight: false,
+        resumedAfterPause: false,
         abort: new AbortController(),
-        segments: [],
+        prefix: null,
       };
       this.streamState = state;
     }
+    if (state.prefix) {
+      if (!state.resumedAfterPause && peakAmplitude(samples) >= DICTATION_SPEECH_PEAK) {
+        state.resumedAfterPause = true;
+        state.abort.abort();
+      }
+      return;
+    }
     state.chunks.push(samples);
-
-    if (state.asrInFlight) return;
 
     const settings = this.deps.getSettings();
     const asr = this.deps.getAsr();
@@ -669,28 +656,23 @@ export class DictationController {
     if (this.routedMode(settings, focusApp) === 'lens') return;
     if (!this.usesLocalFormatting(settings, focusApp)) return;
 
-    // Require enough uncommitted speech AND a trailing silence pause so we
-    // never split mid-word.
-    let uncommittedSamples = 0;
+    let sampleCount = 0;
     let maxPeak = 0;
-    for (let i = state.committedIdx; i < state.chunks.length; i++) {
-      const c = state.chunks[i]!;
-      uncommittedSamples += c.length;
+    for (const c of state.chunks) {
+      sampleCount += c.length;
       const p = peakAmplitude(c);
       if (p > maxPeak) maxPeak = p;
     }
-    if (uncommittedSamples < sampleRate * SPECULATIVE_MIN_SECONDS) return;
+    if (sampleCount < sampleRate * SPECULATIVE_MIN_SECONDS) return;
     if (maxPeak < SPECULATIVE_SPEECH_PEAK) return;
     if (!hasTrailingSilencePause(samples, sampleRate)) return;
 
-    const startIdx = state.committedIdx;
-    const endIdx = state.chunks.length;
-    const segChunks = state.chunks.slice(startIdx, endIdx);
-    state.committedIdx = endIdx;
-    state.asrInFlight = true;
-
-    const promise = this.runSpeculativeSegment(state, segChunks, sampleRate, settings, asr);
-    state.segments.push({ startIdx, endIdx, promise });
+    const prefixChunks = state.chunks;
+    state.chunks = [];
+    state.prefix = {
+      endIdx: prefixChunks.length,
+      promise: this.runSpeculativeSegment(state, prefixChunks, sampleRate, settings, asr),
+    };
   }
 
   /** Transcribe one speculative prefix segment, then immediately overlap its cleanup. */
@@ -723,10 +705,6 @@ export class DictationController {
         });
       }
       return null;
-    } finally {
-      // Release the ASR slot immediately so the next prefix or tail ASR can
-      // overlap with this segment's filler-word cleanup pass below.
-      state.asrInFlight = false;
     }
 
     if (state.abort.signal.aborted || state.session !== this.activeSession) return null;
@@ -893,7 +871,7 @@ export class DictationController {
       } else {
         sampleCount = samples.length;
       }
-      if (sampleCount === 0 || (hasChunks ? peakAmplitudeChunks(chunks!) : peakAmplitude(samples)) < 0.002) {
+      if (sampleCount === 0 || (hasChunks ? peakAmplitudeChunks(chunks!) : peakAmplitude(samples)) < DICTATION_SPEECH_PEAK) {
         streamState?.abort.abort();
         const { focus: fresh } = await freshFocusPromise;
         if (session !== this.activeSession) return;
@@ -917,53 +895,20 @@ export class DictationController {
       const prompt = this.recognitionPrompt();
       const asrStartedAt = Date.now();
 
-      // Overlapped speculative path: if one or more prefix segments were already
-      // transcribed + cleaned while the user spoke, transcribe only the tail in
-      // parallel with any still-in-flight prefix cleanup.
-      let rawText = '';
-      let finalText = '';
-      let outcome: DictationOutcome = 'raw_transcript';
-      let replacements = 0;
-      let language = resolveEffectiveLanguage(settings.asr.language, null);
-      let detectedLanguage: string | null = null;
-      let transcriptProvider = asr.id;
-      let transcriptModel: string | null = asr.model ?? null;
-      let providerDurationMs: number | undefined;
-      let asrMs = 0;
-      let formatMs = 0;
-      let vocabularyMs = 0;
-      let usedSpeculative = false;
-
+      const prefix = streamState?.prefix;
       if (
         streamState &&
-        streamState.segments.length > 0 &&
-        hasChunks &&
-        chunks!.length >= streamState.committedIdx &&
+        prefix &&
+        !streamState.resumedAfterPause &&
+        chunks &&
+        chunks.length >= prefix.endIdx &&
+        peakAmplitudeChunks(chunks.slice(prefix.endIdx)) < DICTATION_SPEECH_PEAK &&
         this.routedMode(settings, focusInfo.appName) !== 'lens'
       ) {
-        const tailChunks = chunks!.slice(streamState.committedIdx);
-        let tailSampleCount = 0;
-        for (const c of tailChunks) tailSampleCount += c.length;
-        const tailHasSpeech = tailSampleCount > 0 && peakAmplitudeChunks(tailChunks) >= 0.002;
-
-        const prefixPromise = Promise.all(streamState.segments.map((s) => s.promise));
-        const tailAsrPromise = tailHasSpeech
-          ? this.transcribe(
-              asr,
-              EMPTY_AUDIO,
-              sampleRate,
-              {
-                language: normalizeLanguage(settings.asr.language) || undefined,
-                prompt: prompt || undefined,
-              },
-              tailChunks,
-            )
-          : Promise.resolve(null);
-
-        const [prefixResults, tailTranscript] = await Promise.all([prefixPromise, tailAsrPromise]);
-        if (prefixResults.every((r): r is SpeculativeSegmentResult => r !== null)) {
-          asrMs = Date.now() - asrStartedAt;
-          usedSpeculative = true;
+        const result = await prefix.promise;
+        if (session !== this.activeSession) return;
+        if (result) {
+          const asrMs = Date.now() - asrStartedAt;
           samples = EMPTY_AUDIO;
           chunks = undefined;
 
@@ -972,170 +917,119 @@ export class DictationController {
           this.lastFocusInfo = sanitizeCachedFocus(fresh);
           if (this.dismissIfBlocked(settings, fresh)) return;
 
-          const rawParts: string[] = [];
-          const cleanedParts: string[] = [];
-          const appliedSnippets: string[] = [];
-          for (const seg of prefixResults) {
-            if (seg.rawText) rawParts.push(seg.rawText);
-            if (seg.cleanedText) cleanedParts.push(seg.cleanedText);
-            if (seg.appliedSnippets.length > 0) appliedSnippets.push(...seg.appliedSnippets);
-            if (seg.detectedLanguage) detectedLanguage = seg.detectedLanguage;
-            language = seg.language;
-            transcriptProvider = seg.provider;
-            transcriptModel = seg.model;
-            if (seg.durationMs !== undefined) {
-              providerDurationMs = (providerDurationMs ?? 0) + seg.durationMs;
-            }
-          }
-
-          const tailRaw = tailTranscript?.text.trim() ?? '';
-          if (tailTranscript) {
-            transcriptProvider = tailTranscript.provider;
-            transcriptModel = tailTranscript.model ?? transcriptModel;
-            if (tailTranscript.language) detectedLanguage = tailTranscript.language;
-            if (tailTranscript.durationMs !== undefined) {
-              providerDurationMs = (providerDurationMs ?? 0) + tailTranscript.durationMs;
-            }
-          }
-          if (tailRaw) rawParts.push(tailRaw);
-          rawText = joinCleanedSegments(rawParts);
-
+          const { rawText, cleanedText, language, detectedLanguage, provider, model, durationMs } = result;
           if (!rawText) {
-            this.record('', '', 'empty', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcriptModel, focusInfo, resolveEffectiveLanguage(settings.asr.language, detectedLanguage), detectedLanguage);
+            this.record('', '', 'empty', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, model, focusInfo, language, detectedLanguage);
             this.finish('empty', '', '', stoppedAt, 0, focusInfo);
             return;
           }
 
           if (this.routedMode(settings, fresh.appName) === 'lens') {
-            if (session !== this.activeSession) return;
             this.deps.openLens?.(rawText);
-            this.record(rawText, rawText, 'raw_transcript', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcriptModel, focusInfo, resolveEffectiveLanguage(settings.asr.language, detectedLanguage), detectedLanguage);
-            this.finish('raw_transcript', rawText, rawText, stoppedAt, Date.now() - stoppedAt, focusInfo, providerDurationMs);
+            this.record(rawText, rawText, 'raw_transcript', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, model, focusInfo, language, detectedLanguage);
+            this.finish('raw_transcript', rawText, rawText, stoppedAt, Date.now() - stoppedAt, focusInfo, durationMs);
             return;
           }
 
-          const formatStartedAt = Date.now();
-          const dict = this.activeDictionary();
-          if (tailRaw) {
-            const tailLanguage = resolveEffectiveLanguage(settings.asr.language, tailTranscript?.language ?? detectedLanguage);
-            language = tailLanguage;
-            let tailToFormat = tailRaw;
-            if (settings.formatting.applySnippets) {
-              const expanded = applyVocabulary(tailRaw, dict, { dictionary: false, snippets: true });
-              tailToFormat = expanded.text;
-              appliedSnippets.push(...expanded.appliedSnippets);
-            }
-            const tailCleaned = settings.formatting.enabled
-              ? await this.runLocalCleanupPipeline(tailToFormat, settings, tailLanguage)
-              : tailToFormat;
-            if (tailCleaned) cleanedParts.push(tailCleaned);
-          }
-          finalText = joinCleanedSegments(cleanedParts);
-          outcome = settings.formatting.enabled ? 'formatted' : 'raw_transcript';
-          formatMs = Date.now() - formatStartedAt;
-
           const vocabularyStartedAt = Date.now();
-          if (settings.formatting.applyDictionary) {
-            const applied = applyVocabulary(finalText, dict, {
-              dictionary: true,
-              snippets: false,
-              protected: appliedSnippets,
-              app: focusInfo.appName,
-              language,
-            });
-            finalText = applied.text;
-            replacements = applied.replacements;
-          }
-          vocabularyMs = Date.now() - vocabularyStartedAt;
+          const applied = settings.formatting.applyDictionary
+            ? applyVocabulary(cleanedText, this.activeDictionary(), {
+                dictionary: true,
+                snippets: false,
+                protected: result.appliedSnippets,
+                app: focusInfo.appName,
+                language,
+              })
+            : null;
 
           await this.deliverTranscript({
             session,
             rawText,
-            finalText,
-            outcome,
-            replacements,
+            finalText: applied?.text ?? cleanedText,
+            outcome: settings.formatting.enabled ? 'formatted' : 'raw_transcript',
+            replacements: applied?.replacements ?? 0,
             language,
             detectedLanguage,
-            provider: transcriptProvider,
-            model: transcriptModel,
-            providerDurationMs,
+            provider,
+            model,
+            providerDurationMs: durationMs,
             stoppedAt,
             speechDurationMs,
             focusInfo,
             focusMs,
             asrMs,
-            formatMs,
-            vocabularyMs,
+            formatMs: 0,
+            vocabularyMs: Date.now() - vocabularyStartedAt,
           });
           return;
         }
+      } else {
+        streamState?.abort.abort();
       }
 
-      if (!usedSpeculative) {
-        // Standard full-utterance path (still overlaps `freshFocusPromise` with ASR!).
-        const transcript = await this.transcribe(asr, samples, sampleRate, {
-          language: normalizeLanguage(settings.asr.language) || undefined,
-          prompt: prompt || undefined,
-        }, chunks);
-        asrMs = Date.now() - asrStartedAt;
-        rawText = transcript.text.trim();
-        // Release the PCM buffers from the suspended async frame before awaiting
-        // focus/formatting/UI paste.
-        samples = EMPTY_AUDIO;
-        chunks = undefined;
+      // Standard full-utterance path (still overlaps `freshFocusPromise` with ASR!).
+      const transcript = await this.transcribe(asr, samples, sampleRate, {
+        language: normalizeLanguage(settings.asr.language) || undefined,
+        prompt: prompt || undefined,
+      }, chunks);
+      const asrMs = Date.now() - asrStartedAt;
+      const rawText = transcript.text.trim();
+      // Release the PCM buffers from the suspended async frame before awaiting
+      // focus/formatting/UI paste.
+      samples = EMPTY_AUDIO;
+      chunks = undefined;
 
-        const { focus: fresh, ms: focusMs } = await freshFocusPromise;
+      const { focus: fresh, ms: focusMs } = await freshFocusPromise;
+      if (session !== this.activeSession) return;
+      this.lastFocusInfo = sanitizeCachedFocus(fresh);
+      if (this.dismissIfBlocked(settings, fresh)) return;
+
+      if (!rawText) {
+        this.record('', '', 'empty', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcript.model ?? null, focusInfo, resolveEffectiveLanguage(settings.asr.language, transcript.language ?? null), transcript.language ?? null);
+        this.finish('empty', '', '', stoppedAt, 0, focusInfo);
+        return;
+      }
+
+      // A per-app routing rule can send the dictation somewhere else. The Lens
+      // asks a question about the screen, so the spoken words are the question:
+      // they are not run through the formatter, which would turn them into
+      // prose.
+      if (this.routedMode(settings, focusInfo.appName) === 'lens') {
         if (session !== this.activeSession) return;
-        this.lastFocusInfo = sanitizeCachedFocus(fresh);
-        if (this.dismissIfBlocked(settings, fresh)) return;
-
-        if (!rawText) {
-          this.record('', '', 'empty', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcript.model ?? null, focusInfo, resolveEffectiveLanguage(settings.asr.language, transcript.language ?? null), transcript.language ?? null);
-          this.finish('empty', '', '', stoppedAt, 0, focusInfo);
-          return;
-        }
-
-        // A per-app routing rule can send the dictation somewhere else. The Lens
-        // asks a question about the screen, so the spoken words are the question:
-        // they are not run through the formatter, which would turn them into
-        // prose.
-        if (this.routedMode(settings, focusInfo.appName) === 'lens') {
-          if (session !== this.activeSession) return;
-          this.deps.openLens?.(rawText);
-          this.record(rawText, rawText, 'raw_transcript', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcript.model ?? null, focusInfo, resolveEffectiveLanguage(settings.asr.language, transcript.language ?? null), transcript.language ?? null);
-          this.finish('raw_transcript', rawText, rawText, stoppedAt, Date.now() - stoppedAt, focusInfo, transcript.durationMs);
-          return;
-        }
-
-        const formatted = await this.format(
-          rawText,
-          settings,
-          transcript.provider,
-          transcript.model ?? null,
-          focusInfo,
-          transcript.language ?? null,
-        );
-
-        await this.deliverTranscript({
-          session,
-          rawText,
-          finalText: formatted.text,
-          outcome: formatted.outcome,
-          replacements: formatted.replacements,
-          language: formatted.language,
-          detectedLanguage: transcript.language ?? null,
-          provider: transcript.provider,
-          model: transcript.model ?? null,
-          providerDurationMs: transcript.durationMs,
-          stoppedAt,
-          speechDurationMs,
-          focusInfo,
-          focusMs,
-          asrMs,
-          formatMs: formatted.formatMs,
-          vocabularyMs: formatted.vocabularyMs,
-        });
+        this.deps.openLens?.(rawText);
+        this.record(rawText, rawText, 'raw_transcript', 0, speechDurationMs, Date.now() - stoppedAt, asr.id, transcript.model ?? null, focusInfo, resolveEffectiveLanguage(settings.asr.language, transcript.language ?? null), transcript.language ?? null);
+        this.finish('raw_transcript', rawText, rawText, stoppedAt, Date.now() - stoppedAt, focusInfo, transcript.durationMs);
+        return;
       }
+
+      const formatted = await this.format(
+        rawText,
+        settings,
+        transcript.provider,
+        transcript.model ?? null,
+        focusInfo,
+        transcript.language ?? null,
+      );
+
+      await this.deliverTranscript({
+        session,
+        rawText,
+        finalText: formatted.text,
+        outcome: formatted.outcome,
+        replacements: formatted.replacements,
+        language: formatted.language,
+        detectedLanguage: transcript.language ?? null,
+        provider: transcript.provider,
+        model: transcript.model ?? null,
+        providerDurationMs: transcript.durationMs,
+        stoppedAt,
+        speechDurationMs,
+        focusInfo,
+        focusMs,
+        asrMs,
+        formatMs: formatted.formatMs,
+        vocabularyMs: formatted.vocabularyMs,
+      });
     } catch (err) {
       // A cancelled or superseded session must not report a failure: the abort
       // is the user's own doing, and the session was already closed out.
